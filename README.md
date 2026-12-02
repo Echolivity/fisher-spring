@@ -2,178 +2,166 @@
 
 <div align="center">
 
-![Echolivity Tools](assets/echolivity-tools-mark.svg)
+# FISHER SPRING
 
-</div>
+### A hybrid spring reverb for Ableton Live.
 
-<div align="center">
+**Real tank responses. A physical spring model. Five ways to combine them.**
 
-# Fisher Spring
+A characterful spring processor built around two complementary engines: zero-latency convolution from spring impulse responses, and a dispersive physical model voiced against the Fisher K-10 service documentation.
 
-**A hybrid spring reverb for Ableton Live.**
-
-Zero-latency convolution with real spring tanks, a physical spring model voiced from the Fisher K-10 service manual, and analogue-style saturation.
-
-[Features](#features) · [Install](#install) · [Controls](#controls) · [Presets](#presets) · [Validation](#validation-and-known-limitations) · [Developers](#developer-quick-reference)
+[Features](#the-sound-of-a-spring) · [How it works](#two-engines-one-instrument) · [Install](#install) · [Controls](#controls) · [Presets](#factory-presets) · [Validation](#validation--honest-status)
 
 ![Ableton Live 12](https://img.shields.io/badge/Ableton-Live%2012-ff764d)
 ![Max for Live](https://img.shields.io/badge/Max%20for%20Live-required-cb8b4b)
-![Status](https://img.shields.io/badge/status-tested%20in%20Live%2012-6f9a52)
+![Status](https://img.shields.io/badge/Live%2012-owner%20tested-6f9a52)
 [![Tests](https://github.com/Echolivity/fisher-spring/actions/workflows/tests.yml/badge.svg)](https://github.com/Echolivity/fisher-spring/actions/workflows/tests.yml)
 
 </div>
 
-> **Status: not yet tested in Ableton Live.** The DSP is complete and passes its automated tests. The device's own gen~ and JavaScript code produce the same output as the tested reference engine when run outside Max. Nobody has opened it in Max or Live yet, and nobody has listened to it.
->
-> **Fisher authenticity:** the physical model's timing and circuit filtering come from the K-10 service manual and the Sams Photofact schematic, and the tank's own response is fitted to a real K-10 IR (within 2.1 dB). The Fisher Reference IR is a third-party K-10 capture (Freesound #528139) whose timing and spectrum match that manual. This project has not captured hardware itself, and the third-party IR licences are **unconfirmed**, so don't redistribute them. See [`docs/FISHER_K10.md`](docs/FISHER_K10.md) and [`DEVELOPMENT_REGISTER.md`](DEVELOPMENT_REGISTER.md).
+<blockquote>
+<strong>Current status:</strong> The device has been opened and tested by its owner in Ableton Live 12 (28 November 2026). Core playback, all five engine modes, preset loading, live IR changes and CPU behaviour were checked. The full QA protocol is not yet complete, and musical listening validation is still outstanding.
+</blockquote>
 
-**Requirements:** Ableton Live 12 Suite, or Live 12 Standard with the Max for Live add-on.
+**Requirements:** Ableton Live 12 Suite, or Live 12 Standard with the Max for Live add-on. The device uses Max 9.
 
-## Features
+---
 
-- **Two engines in one tank:** partitioned convolution with spring IRs, and a physical model with two dispersive springs, coupled loops, a resonant mode, splash, collision and mechanical drift.
-- **Five hybrid modes:** IR, Model, Parallel, IR›Model (the real tank feeds the model's sway) and Model›IR (the model excites the real tank).
-- **K-10 voicing:** at the default Tension of 0.44, the model's spring arrivals match the service manual's 29 / 37 / 87 / 111 ms within 2 ms.
-- **Drive** with pre-emphasis, so highs saturate first, moving from soft to hard clip.
-- **Zero-latency convolution:** the IR path arrives on time, so spring arrivals keep their real timing and nothing needs delay compensation.
-- **Open IR library:** 5 synthetic IRs included. Drop any WAV onto the device to use your own.
-- **10 factory presets** across reference, dub, texture and percussion.
+## The sound of a spring
 
-## Inside the sound
+A spring reverb is not just a room with a long tail. It bends transients into metallic chirps, rattles, splashes and unstable resonances. Fisher Spring gives you two ways to make that happen — and lets you connect them.
 
-![Signal flow](assets/fisher-spring-signal-flow.svg)
+- **Boing and splash** for the unmistakable spring response.
+- **Dispersive reflections** with the downward chirp that gives a spring its “pew”.
+- **Mechanical movement** through slow drift, stiffness wobble and occasional jolts.
+- **Drive** with pre-emphasis, so the high frequencies saturate first.
+- **Tone, damping and decay** to shape the tail without burying the character.
+- **10 factory presets** covering reference, dub, texture and percussion.
+
+## Two engines, one instrument
+
+<figure>
+<img src="assets/fisher-spring-signal-flow.svg" alt="Fisher Spring signal flow showing the IR convolution engine, physical spring model and hybrid routing" width="100%">
+<figcaption><em>Two independent engines, connected in parallel or in series.</em></figcaption>
+</figure>
+
+**IR engine** — partitioned convolution using spring impulse responses. Its path is zero-latency: the response arrives where the IR places it, without an added convolution delay.
+
+**Physical model** — two dispersive springs, coupled loops, resonant modes, splash, collision and mechanical drift. Its timing and circuit filtering are voiced from the Fisher K-10 service manual and Sams Photofact schematic.
+
+**Five engine modes:**
+
+| Mode | Signal path | Character |
+|---|---|---|
+| IR | Convolution only | The captured tank response |
+| Model | Physical model only | Adjustable, animated spring behaviour |
+| Parallel | IR + Model | Blend captured body with modelled movement |
+| IR → Model | IR feeds Model | Add sway and instability to a real tank response |
+| Model → IR | Model feeds IR | Excite a captured tank with the model |
+
+At the default **Tension = 0.44**, the model's spring arrivals match the K-10 documentation's 29 / 37 / 87 / 111 ms timings within 2 ms.
+
+### Under the hood
 
 ![Dispersion spectrogram](docs/img/dispersion_spectrogram.png)
 
-<sub>The model's impulse response. Every reflection is a downward chirp, the "pew" that makes a spring sound like a spring.</sub>
+<sub>Reference-engine impulse response: each reflection carries the downward chirp associated with spring dispersion.</sub>
 
 ![IR path latency](docs/img/ir_latency.png)
 
-<sub>One hit through the IR engine. Until 27 Nov 2026 the convolution added 21 ms (dashed); it now adds none, so the tank's first arrival lands where the IR puts it.</sub>
+<sub>IR path timing: the current convolution path adds no extra latency. The dashed trace shows the previous 21 ms implementation.</sub>
 
-<sub>Both plots are rendered from the Python reference engine by `tools/make_readme_plots.py`. They are simulations, not recordings of the device in Live.</sub>
-
-This is a **character model voiced from published K-10 documentation, not a hardware clone**. It is not affiliated with or endorsed by Fisher or its successors; the name is used only to describe the historical reference.
+<sub>These plots are generated from the Python reference engine. They are simulations, not recordings of the device running in Live.</sub>
 
 ## Install
 
-1. Copy the whole repository folder somewhere permanent, for example `~/Music/Ableton/User Library/Echolivity/`. The device finds `ir/` relative to itself, so keep the folder structure.
-2. In Live 12, drag [`device/Echolivity.amxd`](device/Echolivity.amxd) onto an audio track or a return track.
-3. If Live won't open the `.amxd` or crashes, **save your work first** and run the diagnostic ladder (`python tools/make_bisect.py OUT`, then load the test devices from inside `device/`); the first one that crashes shows which part is responsible. The patch structure was aligned with what Max itself saves on 18 Nov 2026, after the same hand-built pattern crashed another Echolivity device. As a fallback, drop an empty *Max Audio Effect* on a track, open it in Max, open [`device/Echolivity.maxpat`](device/Echolivity.maxpat), copy everything into the device, and save. See [`docs/QA_PROTOCOL.md`](docs/QA_PROTOCOL.md), step 1.
-4. Needs **Live 12 with Max 9** (the scripts are embedded with `v8.codebox`; no loose `.js` files). Before moving the device to another machine, you can still **Freeze** it in Max. The IR library still has to sit at `../ir/processed/` relative to the device, or you can drop WAVs onto the IR zone instead.
+1. Copy the **entire repository folder** somewhere permanent, for example `~/Music/Ableton/User Library/Echolivity/`. Keep the folder structure intact; the device locates its IR library relative to itself.
+2. In Live 12, drag [`device/Echolivity.amxd`](device/Echolivity.amxd) onto an audio track or return track.
+3. For a send effect, put it on a return track, set **Mix to 100%**, and send rimshots, snares, skanks or chords to it. For dub regeneration ideas, see [the dub workflow guide](docs/DUB_WORKFLOW.md).
 
-**Recommended use:** put it on a return track with Mix at 100 %, and send rimshots, snares, skanks and chords to it. For regeneration, feed it from a delay return (recipes in the workflow guide). More recipes are in [`docs/DUB_WORKFLOW.md`](docs/DUB_WORKFLOW.md).
+**If the device does not load:** save your Live set first, then follow step 1 of the [QA protocol](docs/QA_PROTOCOL.md). It includes a diagnostic ladder and a fallback method for loading the patch in Max.
+
+**Important:** the device embeds its JavaScript using Max 9's `v8.codebox`. The IR library must remain at the expected relative location, or you can drag your own WAV onto the IR drop zone.
 
 ## Controls
 
-### Core
-- **Drive:** input saturation into the tank driver. Highs saturate first (pre-emphasis). Above about 60% it moves from soft to a harder clip. It also adds even-harmonic colour at the output.
-- **Decay:** the spring model's RT60, from 0.3 to 8 s. On the IR engine it can only *shorten* the IR from its natural length.
-- **Tone:** ±6 dB tilt EQ on the wet signal, pivoting at 900 Hz.
-- **Damping:** how much faster the highs decay than the lows, on both engines. The default, 0.8, matches the K-10.
-- **Mix:** equal-power dry/wet.
-- **Output:** output level, −24 to +6 dB.
+| Section | Control | What it does |
+|---|---|---|
+| Core | Drive | Pre-emphasised input saturation; highs saturate first |
+| Core | Decay | Model RT60 from 0.3–8 s; on IRs, shortens the natural tail |
+| Core | Tone | ±6 dB wet-signal tilt EQ around 900 Hz |
+| Core | Damping | Makes high frequencies decay faster than lows |
+| Core | Mix / Output | Equal-power dry/wet and output level (−24 to +6 dB) |
+| Spring | Boing | Transient-driven pitch sway, splash and collision |
+| Spring | Tension | Spring length and resonant-mode tuning; 0.44 is the K-10 reference |
+| Spring | Dispersion | Strength of the characteristic spring chirp |
+| Spring | Resonance | Emphasises the spring's main ringing mode |
+| Spring | Movement | Random drift, stiffness wobble and occasional jolts |
+| Hybrid | IR Level / Model Level | Sets the level of each engine |
+| Hybrid | Hybrid Blend | Crossfades engines in Parallel or blends dry/serial paths in series modes |
+| Advanced | IR menu / User IR | Selects a library response or loads a mono/stereo WAV |
+| Advanced | Pre-delay | 0–250 ms before both engines |
+| Advanced | Width | Wet mid/side width from 0–200% |
+| Advanced | Modulation | Slow periodic spring-length modulation, separate from random Movement |
 
-### Spring
-- **Boing:** how hard the spring reacts to transients: pitch sway, splash noise and collision clatter on hard hits.
-- **Tension:** short, tight springs (high) versus long, slack springs (low). **0.44 is the Fisher K-10** (29 and 37 ms springs). It also moves the resonant mode.
-- **Dispersion:** strength of the chirp, the characteristic "pew" of each spring reflection.
-- **Resonance:** makes the spring's main mode ring while everything else decays faster.
-- **Movement:** random mechanical instability: slow drift, stiffness wobble and occasional jolts.
+User IRs are resampled by the device and capped at 4 seconds. The preset menu loads the associated factory settings; Live's native `.adv` presets also work.
 
-### Hybrid
-- **Engine Mode:**
-  - *IR*: convolution only.
-  - *Model*: physical model only.
-  - *Parallel*: both, blended.
-  - *IR>Model*: the real tank feeds the model, which adds sway and movement.
-  - *Model>IR*: the model excites the real tank.
-- **IR Level / Model Level:** the level of each engine.
-- **Hybrid Blend:**
-  - In Parallel, an equal-power crossfade from IR to Model.
-  - In the serial modes, a crossfade from the first engine alone to the signal through both engines.
+## Factory presets
 
-### Advanced
-- **IR menu:** the library IRs (Fisher K-10 first, then other third-party tanks, then synthetic), plus *User IR*. Drop any mono or stereo WAV onto the zone below the menu. The device resamples it and caps it at 4 s.
-- **Pre-delay:** 0 to 250 ms before both engines.
-- **Width:** mid/side width of the wet signal, from 0 to 200%.
-- **Modulation:** a slow periodic chorus on spring length. It's separate from Movement, which is random.
+| # | Preset | Focus |
+|---|---|---|
+| 1 | Fisher Reference | K-10 reference response, natural decay |
+| 2 | Vintage Splash | Bright parallel hybrid with extra boing and drip |
+| 3 | Deep Dub Spring | Long, warm send spring |
+| 4 | Metallic Resonance | Model-led, singing metallic resonance |
+| 5 | Heavy Pressure | Driven, thick dub spring |
+| 6 | Dark Chamber | Smooth, dark synthetic tank |
+| 7 | Long Dub Tail | 8-second parallel wash for throws |
+| 8 | Broken Spring | Jolts, pitch lurches and clatter |
+| 9 | Short Percussion Spring | Tight, bright response for hats and percussion |
+| 10 | Experimental Mechanical | Model → IR grinding textures |
 
-The **PRESET** menu loads the factory presets. The IR each preset expects is loaded with it. Live's own device presets (`.adv`) work as usual.
+**IR availability note:** five synthetic IRs are included. Several presets refer to third-party tank captures (including the Fisher K-10, Fender Deluxe and 70s Stereo Spring) that are not bundled because their licences are unconfirmed. Those responses must be added locally; see [third-party IR provenance and instructions](ir/originals/third_party/README.md). Do not redistribute them.
 
-**Latency:** none on the dry, model or IR paths, so there is nothing to report to Live. The one exception is *Model>IR*, where the spring output reaches the convolver one Live audio buffer late (see the known limitations).
+## Validation & honest status
 
-## Presets
-
-| # | Preset | Category | IR | What it does |
-|---|---|---|---|---|
-| 1 | Fisher Reference | REF | Fisher K-10 † | The K-10 IR alone, natural decay |
-| 2 | Vintage Splash | REF | Fender Deluxe † | Bright parallel hybrid: tank body with model boing and drip |
-| 3 | Deep Dub Spring | DUB | Fisher K-10 † | Long, warm send spring |
-| 4 | Metallic Resonance | TEX | Short Tank (synthetic) | Model-led singing metallic mode, tuned by Tension |
-| 5 | Heavy Pressure | DUB | Dark Tank (synthetic) | Hard-driven tank: thick, compressed dub wall |
-| 6 | Dark Chamber | REF | Dark Tank (synthetic) | Smooth, dark tank, like a small room |
-| 7 | Long Dub Tail | DUB | Fisher K-10 † | 8-second parallel wash for throws |
-| 8 | Broken Spring | TEX | Splash Tank (synthetic) | Jolts, pitch lurches and clatter |
-| 9 | Short Percussion Spring | PERC | 70s Stereo Spring † | Short, tight and bright, for hats and percussion |
-| 10 | Experimental Mechanical | TEX | Dark Tank (synthetic) | Model›IR, high resonance: grinding textures |
-
-<sub>† Third-party IR, not included in this repository because its licence is unconfirmed. These presets need the IR added locally; see [`ir/originals/third_party/README.md`](ir/originals/third_party/README.md).</sub>
-
-## Validation and known limitations
-
-| Area | State |
+| Area | Evidence / status |
 |---|---|
-| Reference engine | Technically validated: convolution exactness, decay, damping, sample rates, denormals, long-duration stability, presets |
-| Device code (gen~ and js) | Matches the reference outside Max (correlation 0.99999, convolution error ~1e-15) |
-| Max / Live | **Owner-tested in Live 12 on 28 Nov 2026:** loads, IR mode plays without crackle at buffers 256 and 128, IR path in time with the dry signal (no gap), all five engine modes and an IR change while playing, all 10 presets, CPU with one and two instances. Still open: the rest of `docs/QA_PROTOCOL.md` (automation, long runs, sample-rate switching) |
-| Fisher authenticity | Timing and spectrum match the manual and a third-party K-10 IR; no capture of our own yet |
-| Musical validation | **Not done**: no listening tests yet |
+| Reference DSP engine | Automated technical validation covers convolution, decay, damping, sample rates, denormals, long-duration stability and presets |
+| Max device port | gen~ and JavaScript output matches the reference engine outside Max (correlation 0.99999; convolution error approximately 1e−15) |
+| Ableton Live 12 | Owner-tested 28 Nov 2026: device loads; IR playback at 128/256 buffer sizes; all five modes; live IR changes; all 10 presets; one- and two-instance CPU checks |
+| Remaining Live QA | Automation, long-duration runs and sample-rate switching remain on the [QA protocol](docs/QA_PROTOCOL.md) |
+| Fisher reference | Model timing and spectrum are matched against published K-10 documentation and a third-party K-10 IR; no in-house hardware capture yet |
+| Musical validation | **Outstanding.** No formal listening tests have been completed |
 
-Main limitations:
-- IRs are capped at 4 s.
-- Decay can only shorten an IR.
-- Model>IR mode delays the spring→IR send by one Live audio buffer.
-- The third-party IR licences are unconfirmed.
+### Known limitations
 
-Full lists: [`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md) · [`DEVELOPMENT_REGISTER.md`](DEVELOPMENT_REGISTER.md) · [`reports/TECHNICAL_VALIDATION.md`](reports/TECHNICAL_VALIDATION.md) · [`docs/QA_PROTOCOL.md`](docs/QA_PROTOCOL.md).
+- IR playback is capped at 4 seconds.
+- Decay can shorten an IR but cannot extend its natural response.
+- **Model → IR** introduces a one-Live-audio-buffer delay in the spring-to-convolver send. The standalone IR, Model and Parallel paths do not have this added path latency.
+- Third-party IR licences are unconfirmed; those files are not included.
 
-## Developer quick reference
+For the full engineering record, see [Known Limitations](KNOWN_LIMITATIONS.md), [Development Register](DEVELOPMENT_REGISTER.md), [Technical Validation](reports/TECHNICAL_VALIDATION.md) and the [QA Protocol](docs/QA_PROTOCOL.md).
+
+## For developers
+
+The Python reference engine is the DSP specification. Make DSP changes there first, port them to `device/gen/*.genexpr`, then run the port checks.
 
 ```bash
 pip install numpy scipy numba soundfile pytest
-python tools/synth_ir.py          # regenerate synthetic IRs
-python tools/ir_catalogue.py      # processed IRs + catalogue + audit
-python tools/build_presets.py     # presets/*.json
-python tools/build_device.py      # device/Echolivity.maxpat + .amxd
-python tests/validate.py          # technical validation (~15 min)
-python tests/port_check/check_conv_port.py && python tests/port_check/check_gen_port.py
-python tools/make_report.py       # reports/TECHNICAL_VALIDATION.md
-python tools/render_demos.py      # renders/
-python tools/make_readme_plots.py # the plots on this page (needs matplotlib)
+python tools/synth_ir.py
+python tools/ir_catalogue.py
+python tools/build_presets.py
+python tools/build_device.py
+python tests/validate.py
+python tests/port_check/check_conv_port.py
+python tests/port_check/check_gen_port.py
+python tools/make_report.py
+python tools/render_demos.py
+python tools/make_readme_plots.py
 ```
 
-Design rule: change DSP in `reference/engine.py` first, port it to `device/gen/*.genexpr`, then run the port checks.
-
-## Project map
-
-| Path | What it is |
-|---|---|
-| `device/Echolivity.amxd` | The Max for Live device. Keep the folder structure; it finds `ir/` relative to itself. |
-| `device/Echolivity.maxpat` | The same patch, for opening in Max directly. |
-| `device/gen/*.genexpr` | The DSP code inside the device's three gen~ objects (front, convolution, back). |
-| `device/code/ech_ir_loader.js`, `device/code/ech_ui.js` | Source of the IR loader and IR browser. The build embeds them in the device (`v8.codebox`). |
-| `reference/` | Reference DSP engine (Python + numba). The specification the device is ported from. |
-| `ir/` | IR library: `originals/` (never modified), `processed/` (what the device loads), `CATALOGUE.md`. **This repository holds only the 5 synthetic IRs.** The third-party IRs (including the Fisher K-10) aren't published because their licenses are unconfirmed; their provenance records are here, and `ir/originals/third_party/README.md` says how to add the audio locally. |
-| `presets/` | 10 factory presets as JSON plus `index.json`. They're also built into the device's preset menu. |
-| `renders/` | Not in the repository. Generate with `python tools/render_demos.py` (needs the third-party IRs). |
-| `tests/` | Automated validation suite and the Max port checks. |
-| `tools/` | Builders (device, presets, IR catalogue, synthetic IRs), report generator and a Live-vs-reference comparison tool. |
-| `docs/` | DSP architecture, IR capture procedure, Live QA protocol, dub workflow and routing, preset standards. |
-| `reports/` | Technical validation report, musical validation protocol, production usability report. |
-| `assets/`, `docs/img/` | Images on this page. |
-| `DEVELOPMENT_REGISTER.md` | Status, owner and evidence for every feature. |
-| `KNOWN_LIMITATIONS.md` | What doesn't work or hasn't been proven yet. |
+Repository map: `device/` contains the Max for Live device and DSP; `reference/` contains the Python engine; `ir/` contains the included synthetic IRs and provenance records; `presets/` contains factory presets; `tests/` and `tools/` contain validation and build scripts; `docs/` and `reports/` contain the engineering and workflow documentation.
 
 ---
 
@@ -183,6 +171,8 @@ Design rule: change DSP in `reference/engine.py` first, port it to `device/gen/*
 
 </div>
 
-## License
+## Project identity & licensing
 
-MIT, see [LICENSE](LICENSE). This covers the code, the device and the synthetic IRs. Third-party IRs and reference documents are not in this repository and are not covered (see `ir/originals/third_party/README.md`).
+Fisher Spring is a **character model voiced from published K-10 documentation, not a hardware clone**. It is not affiliated with or endorsed by Fisher or its successors; the name identifies the historical reference only.
+
+[MIT License](LICENSE) applies to the code, device and included synthetic IRs. Third-party IRs and reference documents are not included and are not covered by that licence.

@@ -2,7 +2,8 @@
 
 1. python tools/compare_render.py --make-inputs     -> qa/inputs/*.wav (48 kHz test files)
 2. In Live (48 kHz): put a qa input on an audio track, Echolivity on the track,
-   load the preset named below, set Movement = Boing = 0 (removes randomness),
+   load the preset named below, set Motion = Boing = Mod = 0 (removes randomness and
+   the free-running LFO, whose phase at export time is arbitrary),
    export the track (24/32-bit, no normalise, no dither) as qa/bounced/<case>.wav
 3. python tools/compare_render.py qa/bounced/<case>.wav --preset "03 DUB - Deep Dub Spring" --input impulse
 
@@ -22,8 +23,8 @@ from reference import signals as S  # noqa
 SR = 48000
 
 
-def make_inputs():
-    d = os.path.join(ROOT, "qa", "inputs"); os.makedirs(d, exist_ok=True)
+def make_inputs(SR=SR):
+    d = os.path.join(ROOT, "qa", "inputs" if SR == 48000 else f"inputs_{SR}"); os.makedirs(d, exist_ok=True)
     imp = np.zeros(SR * 6); imp[SR // 10] = 0.5
     sf.write(os.path.join(d, "impulse.wav"), np.stack([imp, imp], 1), SR, subtype="FLOAT")
     rim = S.place(SR, 6, [(0.1, S.rimshot(SR))])
@@ -38,14 +39,16 @@ def main():
     ap.add_argument("bounce", nargs="?")
     ap.add_argument("--preset"); ap.add_argument("--input", default="impulse")
     ap.add_argument("--make-inputs", action="store_true")
+    ap.add_argument("--sr", type=int, default=SR, help="input sample rate (Live project rate)")
+    ap.add_argument("--ir", help="IR id to use instead of the preset's (e.g. the fallback when a third-party IR is not installed)")
     a = ap.parse_args()
     if a.make_inputs:
-        return make_inputs()
+        return make_inputs(a.sr)
     doc = json.load(open(os.path.join(ROOT, "presets", a.preset + ".json")))
-    p = dict(doc["params"], movement=0.0, boing=0.0)
+    p = dict(doc["params"], movement=0.0, boing=0.0, modulation=0.0)
     from reference.irlib import load
-    ir, isr = load(doc["ir"])
-    x, sr = sf.read(os.path.join(ROOT, "qa", "inputs", a.input + ".wav"), always_2d=True)
+    ir, isr = load(a.ir or doc["ir"])
+    x, sr = sf.read(os.path.join(ROOT, "qa", "inputs" if a.sr == SR else f"inputs_{a.sr}", a.input + ".wav"), always_2d=True)
     ref = Echolivity(sr, p, ir=ir, ir_sr=isr).process(x)
     live, lsr = sf.read(a.bounce, always_2d=True)
     assert lsr == sr, "bounce sample rate differs from input"
@@ -58,7 +61,7 @@ def main():
         A, B = live[: n + lag, 0], ref[-lag:n, 0]
     corr = float(np.corrcoef(A, B)[0, 1])
     lvl = 20 * np.log10(np.sqrt(np.mean(A ** 2)) / np.sqrt(np.mean(B ** 2)))
-    ok = corr >= 0.99 and abs(lvl) <= 0.5
+    ok = bool(corr >= 0.99 and abs(lvl) <= 0.5)
     print(json.dumps({"lag_samples": lag, "correlation": round(corr, 5), "level_diff_db": round(float(lvl), 2),
                       "passed": ok}, indent=2))
     sys.exit(0 if ok else 1)

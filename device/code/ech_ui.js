@@ -25,12 +25,34 @@ function root() {
 	return p.substring(0, i);            // project root
 }
 
+// A library file may be missing: the third-party IRs are not bundled (licences unconfirmed), and the
+// default menu entry is the Fisher K-10 capture. Found in Live 12.4.6 on 2026-12-04: a fresh install
+// printed "buffer~ ...TP_FISHER_K10...wav: can't open" twice and ran with no IR.
+var FALLBACK = "SYN_K10Spec_2S";
+
+function exists(p) {
+	var f = new File(p, "read");
+	var ok = f.isopen;
+	f.close();
+	return ok;
+}
+
 function lib(i) {
 	i = Math.floor(i);
 	if (i < LIB.length) {
-		var path = root() + "/ir/processed/" + LIB[i] + "__norm48k.wav";
-		outlet(0, "replace", path);
+		var dir = root() + "/ir/processed/";
+		var path = dir + LIB[i] + "__norm48k.wav";
+		if (!exists(path)) {
+			var j = LIB.indexOf(FALLBACK);
+			post("Fisher Spring: " + NAMES[i] + " IR is not installed (third-party IRs are not bundled; see ir/originals/third_party/README.md). Using " + NAMES[j] + ".\n");
+			outlet(0, "replace", dir + FALLBACK + "__norm48k.wav");
+			outlet(2, "set", NAMES[i] + " not installed: using " + NAMES[j]);
+			return;
+		}
+		// name first, then load: buffer~ reads synchronously and the loader then reports
+		// channels / sample rate / RT60 / length on the same status line (QA step 2)
 		outlet(2, "set", NAMES[i] + (LIB[i].indexOf("SYN_") === 0 ? " (synthetic IR)" : " (third-party IR)"));
+		outlet(0, "replace", path);
 	} else if (userPath !== "") {
 		outlet(0, "replace", userPath);
 		outlet(2, "set", "User: " + userPath.substring(userPath.lastIndexOf("/") + 1));

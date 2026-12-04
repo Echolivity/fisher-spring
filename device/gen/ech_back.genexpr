@@ -160,14 +160,17 @@ st.poke(d0, 0);
 st.poke(d1, 1);
 st.poke(1, 44);
 
-// read (gen~ read(t) before write == reference read(t-1))
-y0 = sp0.read(d0 + 1, interp="cubic");
-y1 = sp1.read(d1 + 1, interp="cubic");
+// read. In gen~, Delay.read(t) before this tick's write gives a delay of t - 1 samples
+// (one less than assumed before), so the reference's delay t is gen~'s read(t + 2).
+// Measured in Live 12 / Max 9 (QA step 3, 4 Dec 2026): with "+ 1" every loop was one
+// sample short; a translator offset of exactly 1 reproduced the bounce (corr 1.0000).
+y0 = sp0.read(d0 + 2, interp="cubic");
+y1 = sp1.read(d1 + 2, interp="cubic");
 // output transducer: one-way = half round trip incl. half the dispersion
 cw1 = cos(K * twopi * 1000 / samplerate);
 ap_1k = 64 * K * (1 - a0 * a0) / (1 + 2 * a0 * cw1 + a0 * a0);
-o0 = sp0.read(max(1, 0.5 * (d0 - ap_1k)) + 1, interp="cubic");
-o1 = sp1.read(max(1, 0.5 * (d1 - ap_1k)) + 1, interp="cubic");
+o0 = sp0.read(max(1, 0.5 * (d0 - ap_1k)) + 2, interp="cubic");
+o1 = sp1.read(max(1, 0.5 * (d1 - ap_1k)) + 2, interp="cubic");
 cth = cos(0.12);
 sth = sin(0.12);
 c0 = cth * y0 + sth * y1;

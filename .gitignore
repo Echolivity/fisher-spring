@@ -10,3 +10,4 @@ ir/originals/third_party/**/*.wav
 ir/processed/TP_*
 docs/sources/*
 !docs/sources/README.md
+qa/inputs*/

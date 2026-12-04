@@ -45,5 +45,28 @@ Notes:
 - 03 and 06 are the only presets with pre-delay (12 ms, 25 ms). The reference rounds pre-delay to whole samples, while gen~ interpolates the fraction. A whole-sample offset made the match worse, so the read-after-write pre-delay is not off by one.
 - Model>IR is excluded by the protocol: in Live the spring→IR send is one buffer late. Levels still match within 0.02 dB.
 
+### Steps 3–4: render match at 48, 88.2 and 96 kHz, rate changed live: PASS (8 of 8 eligible presets at every rate)
+
+The same test as above at each rate, with the inputs regenerated per rate (`compare_render.py --make-inputs --sr …`) and the export at the project rate. The project rate was changed 48 → 88.2 → 96 kHz in Live's settings while the device stayed loaded (step 4); the IR was rebuilt each time with no reload.
+
+| Preset | Engine | 44.1 kHz | 48 kHz | 88.2 kHz | 96 kHz |
+|---|---|---|---|---|---|
+| 01 REF - Fisher Reference | IR | 1.00000 / -0.00 dB | 1.00000 / +0.00 dB | 1.00000 / -0.00 dB | 1.00000 / -0.00 dB |
+| 02 REF - Vintage Splash | Parallel | 0.99999 / -0.00 dB | 0.99999 / -0.00 dB | 1.00000 / +0.00 dB | 1.00000 / +0.00 dB |
+| 03 DUB - Deep Dub Spring | Parallel | 0.99680 / -0.12 dB | 1.00000 / -0.00 dB | 0.99680 / -0.04 dB | 1.00000 / -0.00 dB |
+| 04 TEX - Metallic Resonance | Model | 0.99999 / +0.00 dB | 0.99999 / +0.00 dB | 1.00000 / +0.00 dB | 1.00000 / +0.00 dB |
+| 05 DUB - Heavy Pressure | Model>IR | 0.56194 / -0.02 dB (excl.) | 0.56772 / +0.03 dB (excl.) | 0.53518 / -0.01 dB (excl.) | 0.53832 / -0.03 dB (excl.) |
+| 06 REF - Dark Chamber | Parallel | 0.99839 / -0.01 dB | 1.00000 / +0.00 dB | 1.00000 / +0.00 dB | 1.00000 / +0.00 dB |
+| 07 DUB - Long Dub Tail | Parallel | 0.99999 / -0.00 dB | 1.00000 / +0.00 dB | 1.00000 / +0.00 dB | 1.00000 / +0.00 dB |
+| 08 TEX - Broken Spring | IR>Model | 1.00000 / -0.00 dB | 1.00000 / -0.00 dB | 1.00000 / -0.00 dB | 1.00000 / +0.00 dB |
+| 09 PERC - Short Percussion Spring | Parallel | 0.99999 / -0.00 dB | 0.99999 / -0.00 dB | 1.00000 / +0.00 dB | 1.00000 / +0.00 dB |
+| 10 TEX - Experimental Mechanical | Model>IR | 0.64809 / -0.01 dB (excl.) | 0.62103 / -0.05 dB (excl.) | 0.40679 / +0.08 dB (excl.) | 0.42511 / -0.08 dB (excl.) |
+
+Cells are correlation / level difference. *excl.* marks the Model>IR presets, which the protocol excludes.
+
+Notes:
+- Every eligible preset reads at least 0.99999 wherever its pre-delay is a whole number of samples. The only lower values are presets 03 and 06, the two with pre-delay, at rates where it falls between samples: 03 (12 ms) at 44.1 and 88.2 kHz reads 0.9968, and 06 (25 ms) at 44.1 kHz reads 0.9984. At the other rates both read 1.00000. That confirms the small difference is the reference rounding pre-delay to whole samples, not a device error.
+- Model>IR still differs by design. At 88.2 and 96 kHz the spring→IR send arrives 32 samples late (0 at 44.1/48), and levels still match within 0.08 dB.
+
 ### Still open
-Steps 3 at 48 / 88.2 / 96 kHz, and steps 4–12.
+Steps 5–12: CPU, multiple instances, automation, preset recall, zero latency, the 2-hour run, portability, port drift.

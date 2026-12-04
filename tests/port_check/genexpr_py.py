@@ -26,7 +26,10 @@ class GenDelay:
 
     def read(self, t, interp="linear"):
         n = len(self.buf)
-        rp = self.w - t if self.wrote else self.w - (t - 1)
+        # gen~ (measured in Live 12 / Max 9, 4 Dec 2026): read(t) before this tick's write
+        # gives a delay of t - 1 samples. Read-after-write
+        # (delay 0 allowed) has not been measured in Max; it keeps the documented semantics.
+        rp = self.w - t if self.wrote else self.w - (t - 2)
         i = math.floor(rp); f = rp - i
         if interp == "cubic":
             xm1, x0, x1, x2 = (self.buf[(i - 1) % n], self.buf[i % n], self.buf[(i + 1) % n], self.buf[(i + 2) % n])

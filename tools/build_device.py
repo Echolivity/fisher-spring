@@ -69,10 +69,11 @@ def gen_box(name, n_in, n_out, rect):
 LABEL = {"drive": "Drive", "decay": "Decay", "tone": "Tone", "damping": "Damping", "mix": "Mix",
          "output": "Output", "boing": "Boing", "tension": "Tension", "dispersion": "Dispersion",
          "resonance": "Resonance", "movement": "Movement", "ir_level": "IR Level",
-         "model_level": "Model Level", "blend": "Hybrid Blend", "predelay": "Pre-delay", "width": "Width", "modulation": "Modulation"}
+         "model_level": "Model Level", "blend": "Hybrid Blend", "predelay": "Pre-delay", "width": "Width", "modulation": "Modulation",
+         "kick_strength": "Kick Strength"}
 SHORT = {"model_level": "Model", "ir_level": "IR", "blend": "Blend", "dispersion": "Disperse", "resonance": "Reso", "modulation": "Mod",
-         "movement": "Motion", "predelay": "Pre-Dly"}
-FRONT = {"drive", "predelay", "engine_mode"}
+         "movement": "Motion", "predelay": "Pre-Dly", "kick_strength": "Strength"}
+FRONT = {"drive", "predelay", "engine_mode", "kick_strength"}
 BACK = set(PARAMS) - {"predelay"}
 GEN_NAME = {"mix": "drywet"}
 LOADER = {"decay", "damping"}
@@ -249,11 +250,13 @@ def build():
     line(ui, 3, store, 0); line(store, 0, pre_restore, 0); line(pre_restore, 0, ui, 0)
 
     # ---- UI ---------------------------------------------------------------------------
-    # Four framed sections in one row, footer with brand / status / presets. 169 px tall.
+    # Four framed sections plus the narrow KICK section in one row, footer with
+    # brand / status / presets. 169 px tall.
     SX, SW, SY, SH, GAP = 6, 158, 4, 142, 6
+    KW = 72                                  # KICK section width
     COLS = [7, 57, 107]                      # dial x offsets inside a section
     ROW = [22, 84]                           # dial rows (live.dial: name above, value below)
-    DW = SX + 4 * SW + 3 * GAP + 6
+    DW = SX + 4 * SW + 4 * GAP + KW + 6
     panel([0, 0, DW, 169], fill="bg", border=None, rounded=0)
     secs = [("CORE", ["drive", "decay", "tone", "damping", "mix", "output"]),
             ("SPRING", ["boing", "tension", "dispersion", "resonance", "movement"]),
@@ -324,6 +327,33 @@ def build():
                        bgcolor=rgba(C["field"]), bordercolor=rgba(C["border"]), textcolor=rgba(C["muted"]),
                        focusbordercolor=rgba(C["brass"]))
             line(drop, 0, pre_user, 0); line(pre_user, 0, ui, 0)
+
+    # KICK: hit the tank. The button (MIDI-mappable, automatable) advances a counter;
+    # gen~ fires on every change (device/gen/ech_front.genexpr, ech_back.genexpr).
+    kx = SX + 4 * (SW + GAP)
+    panel([kx, SY, KW, SH])
+    comment("KICK", (kx + 6, SY + 2, KW - 12, 16), size=9, bold=True, color="brass")
+    kbtn = box("KICK", (700, 900, 60, 40), maxclass="live.text", ins=1, outs=2, outlettype=["", ""],
+               parameter_enable=1, presentation=1, presentation_rect=[kx + 8, SY + 22, KW - 16, 54],
+               mode=0, texton="KICK", fontsize=13.0, fontname="Arial Bold", fontface=1,
+               varname="Kick",
+               saved_attribute_attributes={"valueof": {
+                   "parameter_longname": "Kick", "parameter_shortname": "Kick", "parameter_type": 2,
+                   "parameter_enum": ["off", "on"], "parameter_mmax": 1,
+                   "parameter_initial": [0], "parameter_initial_enable": 1}},
+               bgcolor=rgba(C["track"]), bgoncolor=rgba(C["orange"]), activebgcolor=rgba(C["track"]),
+               activebgoncolor=rgba(C["orange"]), bordercolor=rgba(C["brass"]),
+               textcolor=rgba(C["brass_hi"]), textoncolor=rgba(C["cream"]), activetextcolor=rgba(C["brass_hi"]),
+               activetextoncolor=rgba(C["cream"]), focusbordercolor=rgba(C["brass"]))
+    ksel = box("select 1", (700, 950, 40, 22), ins=2, outs=2)
+    kcnt = box("f", (700, 980, 30, 22), ins=2, outs=1, outlettype=["float"])
+    kinc = box("+ 1", (740, 980, 30, 22), ins=2, outs=1, outlettype=["int"])
+    kpre = box("prepend kick", (700, 1010, 90, 22))
+    line(kbtn, 0, ksel, 0); line(ksel, 0, kcnt, 0); line(kcnt, 0, kinc, 0); line(kinc, 0, kcnt, 1)
+    line(kcnt, 0, kpre, 0); line(kpre, 0, front, 0); line(kpre, 0, back, 0)
+    kd = dial("kick_strength", (kx + (KW - 44) // 2, SY + ROW[1], 44, 48))
+    dial_ids["kick_strength"] = kd
+    wire("kick_strength", kd)
 
     # footer: brand, IR status, presets
     FY = 151

@@ -32,6 +32,7 @@ A characterful spring processor built around two complementary engines: zero-lat
 A spring reverb is not just a room with a long tail. It bends transients into metallic chirps, rattles, splashes and unstable resonances. Fisher Spring gives you two ways to make that happen — and lets you connect them.
 
 - **Boing and splash** for the unmistakable spring response.
+- **KICK the tank:** a button (MIDI-mappable) that hits the spring can, like slamming a real reverb unit, from a medium knock to a thunderous slam.
 - **Dispersive reflections** with the downward chirp that gives a spring its “pew”.
 - **Mechanical movement** through slow drift, stiffness wobble and occasional jolts.
 - **Drive** with pre-emphasis, so the high frequencies saturate first.
@@ -103,6 +104,8 @@ At the default **Tension = 0.44**, the model's spring arrivals match the K-10 do
 | Advanced | Pre-delay | 0–250 ms before both engines |
 | Advanced | Width | Wet mid/side width from 0–200% |
 | Advanced | Modulation | Slow periodic spring-length modulation, separate from random Movement |
+| Kick | KICK | Hits the tank. The hit rings through the active engine(s), so Decay, Tension, Damping, Tone, the IR and Blend all shape it. MIDI-map it to a pad, or automate it |
+| Kick | Kick Strength | How hard KICK hits: about 50% is a medium knock, 100% a full slam |
 
 User IRs are resampled by the device and capped at 4 seconds. The preset menu loads the associated factory settings; Live's native `.adv` presets also work.
 

@@ -139,7 +139,76 @@ S_SR = 27          # 2: second tank-feed HP state (59 Hz)
 S_RNG = 29         # rng state
 S_REC = 30         # 6: tank transducer states per spring (HP, LP, LP)
 S_REC2 = 36        # 2: recovery-amp closed-loop LP per spring
-S_LEN = 38
+S_KSPL = 38        # 2: kick splash noise filter states
+S_LEN = 40
+
+
+# ----------------------------------------------------------------------------
+# Spring kick: hitting the tank (KICK button, Kick Strength)
+# ----------------------------------------------------------------------------
+# One deterministic excitation, shared by both engines so every control shapes it.
+# Voiced against recordings of real spring-tank hits (a dense 120 Hz - 1 kHz roar, little sub):
+#   burst: LCG noise, band-limited 220 Hz .. 1.5 kHz, 40 ms decay (the impact on the coils)
+#   thud:  190 -> 50 Hz falling sine, 110 ms decay (the can itself)
+#   crack: 3 ms broadband click
+# burst + thud + crack go into the engine input (after pre-delay) -> IR and/or springs.
+# The spring model also takes the mechanical part directly: a second burst (other noise
+# stream) plus the thud into both loops, bypassing the tank-feed high-passes (the can is
+# shaken, not driven), a hard sway kick, collision clatter and splash on a 0.6 s envelope.
+# LCG noise (not gen~'s noise()) keeps the device bit-comparable with this reference.
+KICK_LEN = 3.0       # s, after which the kick state is idle
+KICK_IDLE = 1e9
+K_BURST, K_THUD, K_CRACK = 2.6, 0.33, 0.10     # excitation gains (strength 1)
+K_LOOP = 0.6                                   # mechanical injection into the spring loops
+KB_HP, KB_LP, KB_TAU = 220.0, 1500.0, 0.040
+KT_F0, KT_F1, KT_FTAU, KT_TAU = 190.0, 50.0, 0.07, 0.110
+# state: [samples since kick, strength, thud phase, lcg A, lcg B, burst A hp/lp/lp, burst B hp/lp/lp]
+K_ST = 11
+
+
+def kick_state():
+    return np.array([KICK_IDLE, 0.0, 0.0, 12345.0, 67890.0, 0, 0, 0, 0, 0, 0], dtype=np.float64)
+
+
+@njit(cache=True, inline="always")
+def _lcg(v):
+    v = v * 1664525.0 + 1013904223.0
+    return v - 4294967296.0 * math.floor(v / 4294967296.0)
+
+
+@njit(cache=True)
+def kick_gen(n, sr, ks, e, th, env, hit, nz):
+    """Per-sample kick signals. e: engine input add; th: mechanical loop injection;
+    env: 0.6 s envelope; hit: strength on the first sample; nz: splash noise in [-1, 1)."""
+    chp = 1.0 - math.exp(-2.0 * math.pi * KB_HP / sr)
+    clp = 1.0 - math.exp(-2.0 * math.pi * min(KB_LP, 0.45 * sr) / sr)
+    ng = math.sqrt(sr / 48000.0)      # constant noise density across sample rates
+    for i in range(n):
+        ks[3] = _lcg(ks[3])
+        ks[4] = _lcg(ks[4])
+        na = (ks[3] / 2147483648.0 - 1.0) * ng
+        nb = (ks[4] / 2147483648.0 - 1.0) * ng
+        kn = ks[0]
+        if kn < KICK_LEN * sr:
+            t = kn / sr
+            # band-limited bursts (one-pole HP, two one-pole LPs), streams A and B
+            ks[5] += chp * (na - ks[5]); ks[6] += clp * ((na - ks[5]) - ks[6]); ks[7] += clp * (ks[6] - ks[7])
+            ks[8] += chp * (nb - ks[8]); ks[9] += clp * ((nb - ks[8]) - ks[9]); ks[10] += clp * (ks[9] - ks[10])
+            eb = math.exp(-t / KB_TAU)
+            f = KT_F1 + (KT_F0 - KT_F1) * math.exp(-t / KT_FTAU)
+            sn = math.sin(ks[2])
+            ks[2] += 2.0 * math.pi * f / sr
+            if ks[2] > 2.0 * math.pi:
+                ks[2] -= 2.0 * math.pi
+            thud = K_THUD * math.exp(-t / KT_TAU) * sn
+            e[i] = ks[1] * (K_BURST * eb * ks[7] + thud + K_CRACK * math.exp(-t / 0.003) * na)
+            th[i] = ks[1] * K_LOOP * (K_BURST * eb * ks[10] + thud)
+            env[i] = ks[1] * math.exp(-t / 0.6)
+            hit[i] = ks[1] if kn == 0.0 else 0.0
+            nz[i] = nb
+            ks[0] = kn + 1.0
+        else:
+            e[i] = 0.0; th[i] = 0.0; env[i] = 0.0; hit[i] = 0.0; nz[i] = 0.0
 
 
 @njit(cache=True)
@@ -152,7 +221,7 @@ def _rand(st):
 
 
 @njit(cache=True)
-def spring_process(x, outL, outR, st, bufs, wpos_arr, apbuf, apidx, sr, prm):
+def spring_process(x, outL, outR, st, bufs, wpos_arr, apbuf, apidx, sr, prm, kth, kenv, khit, knz):
     """Two coupled dispersive springs, mono in, stereo out.
 
     prm: [decay_s, damping, boing, tension, dispersion, resonance, movement, modulation]
@@ -234,11 +303,13 @@ def spring_process(x, outL, outR, st, bufs, wpos_arr, apbuf, apidx, sr, prm):
         hit = min(tr * 8.0, 1.0)
         if _rand(st) < jolt_p:                    # mechanical jolt (instability)
             hit = max(hit, 0.3 + 0.4 * _rand(st))
+        hit = max(hit, khit[n])                   # spring kick
+        bk = max(boing, kenv[n])                  # kick drives sway depth like Boing
         st[S_SLAP] = max(st[S_SLAP] * slap_dec, hit)
         slap = st[S_SLAP]
         # sway oscillator (rotation, decaying), kicked by hits
         sx = st[S_SW_X]; sv = st[S_SW_V]
-        nx = r_sw * (math.cos(w_sw) * sx - math.sin(w_sw) * sv) + hit * 0.02
+        nx = r_sw * (math.cos(w_sw) * sx - math.sin(w_sw) * sv) + hit * 0.02 + khit[n] * 0.06
         nv = r_sw * (math.sin(w_sw) * sx + math.cos(w_sw) * sv)
         st[S_SW_X] = _flush(nx); st[S_SW_V] = _flush(nv)
         sway = min(max(nx * 10.0, -1.0), 1.0)
@@ -254,6 +325,9 @@ def spring_process(x, outL, outR, st, bufs, wpos_arr, apbuf, apidx, sr, prm):
         st[S_SPL] += c_spl_hp * (nz - st[S_SPL])
         st[S_SPL + 1] += c_spl_lp * ((nz - st[S_SPL]) - st[S_SPL + 1])
         splash = st[S_SPL + 1] * boing * slap * st[S_ENVS] * 1.5
+        st[S_KSPL] += c_spl_hp * (knz[n] - st[S_KSPL])
+        st[S_KSPL + 1] += c_spl_lp * ((knz[n] - st[S_KSPL]) - st[S_KSPL + 1])
+        splash += st[S_KSPL + 1] * kenv[n] * kenv[n] * 0.15   # splash: short (0.3 s), follows Decay's tail
         # wobble noise per spring (two-pole LP random walk)
         for sp in range(2):
             st[S_WOB + sp] += c_wob * ((_rand(st) * 2 - 1) - st[S_WOB + sp])
@@ -267,7 +341,7 @@ def spring_process(x, outL, outR, st, bufs, wpos_arr, apbuf, apidx, sr, prm):
             wob = st[S_WOB2 + sp] * 40.0          # ~unit range
             lfo = math.sin(st[S_LFO] + sp * 0.5 * math.pi)
             mod = (1.0 + 0.006 * movement * wob + 0.004 * modulation * lfo
-                   + 0.03 * boing * sway * (1.0 if sp == 0 else -0.8))
+                   + 0.03 * bk * sway * (1.0 if sp == 0 else -0.8))
             d_t = loop_s * ratios[sp] * sr * mod - ap_dc
             if d_t < 8.0:
                 d_t = 8.0
@@ -287,7 +361,7 @@ def spring_process(x, outL, outR, st, bufs, wpos_arr, apbuf, apidx, sr, prm):
         if a_mod < -0.9:
             a_mod = -0.9
         for sp in range(2):
-            v = xin + g * cs[sp] + splash
+            v = xin + g * cs[sp] + splash + kth[n] * (1.0 if sp == 0 else -0.8)
             # dispersion: cascade of stretched allpasses (a + z^-K)/(1 + a z^-K)
             for i in range(N_AP):
                 wd = apbuf[sp, i, api]                # w[n-K]
@@ -304,7 +378,7 @@ def spring_process(x, outL, outR, st, bufs, wpos_arr, apbuf, apidx, sr, prm):
             st[S_PK + 2 * sp + 1] = _flush(b2 * v - a2 * yb)
             v = yb * norm
             # loop nonlinearity + collision: saturation threshold drops on hard hits
-            thr = 1.0 - 0.7 * boing * slap
+            thr = 1.0 - 0.7 * max(boing * slap, 0.6 * kenv[n])
             if thr < 0.25:
                 thr = 0.25
             v = thr * math.tanh(v / thr)
@@ -487,6 +561,8 @@ class Echolivity:
         self.ost = np.zeros(6)
         self.pd_buf = np.zeros(int(0.26 * sr) + BLOCK)
         self.pd_w = 0
+        self.kst = kick_state()
+        self._kick_pending = None
         self._init_delay_sm()
         self.conv = None
         self._ir_key = None
@@ -517,6 +593,11 @@ class Echolivity:
         self.p = clamp_params(p)
         self._update_ir()
 
+    def kick(self, strength=None):
+        """Hit the tank (the KICK button). Fires at the start of the next block with
+        Kick Strength (or `strength`)."""
+        self._kick_pending = self.p["kick_strength"] if strength is None else float(strength)
+
     def _spring(self, x, decay_scale=1.0):
         p = self.p
         oL = np.empty_like(x); oR = np.empty_like(x)
@@ -524,7 +605,7 @@ class Echolivity:
                         p["dispersion"], p["resonance"], p["movement"], p["modulation"],
                         TANK_HP, TANK_LP, REC_LP])
         spring_process(x, oL, oR, self.sst, self.bufs, self.wpos, self.apbuf, self.apidx,
-                       self.sr, prm)
+                       self.sr, prm, self.k_th, self.k_env, self.k_hit, self.k_nz)
         return oL, oR
 
     def _predelay(self, x):
@@ -541,6 +622,14 @@ class Echolivity:
         mono = 0.5 * (L + R)
         e = input_stage(mono, self.ist, self.sr, p["drive"])
         e = self._predelay(e)
+        n = len(e)
+        if self._kick_pending is not None:
+            self.kst[0] = 0.0; self.kst[1] = self._kick_pending; self.kst[2] = 0.0
+            self._kick_pending = None
+        ke = np.empty(n); self.k_th = np.empty(n); self.k_env = np.empty(n)
+        self.k_hit = np.empty(n); self.k_nz = np.empty(n)
+        kick_gen(n, self.sr, self.kst, ke, self.k_th, self.k_env, self.k_hit, self.k_nz)
+        e = e + ke
         mode = p["engine_mode"]
         irg = 10 ** (p["ir_level"] / 20); mdg = 10 ** (p["model_level"] / 20)
         b = p["blend"]

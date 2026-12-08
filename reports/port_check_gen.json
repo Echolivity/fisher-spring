@@ -23,6 +23,14 @@
     "ir_to_model": {
       "max_rel_error": 2.972510457396715e-07,
       "correlation": 0.999999999999999
+    },
+    "kick_model": {
+      "max_rel_error": 3.0571596762662703e-07,
+      "correlation": 0.9999999999999989
+    },
+    "kick_parallel_ir": {
+      "max_rel_error": 3.3505984321763617e-07,
+      "correlation": 0.9999999999999982
     }
   }
 }

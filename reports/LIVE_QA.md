@@ -68,5 +68,8 @@ Notes:
 - Every eligible preset reads at least 0.99999 wherever its pre-delay is a whole number of samples. The only lower values are presets 03 and 06, the two with pre-delay, at rates where it falls between samples: 03 (12 ms) at 44.1 and 88.2 kHz reads 0.9968, and 06 (25 ms) at 44.1 kHz reads 0.9984. At the other rates both read 1.00000. That confirms the small difference is the reference rounding pre-delay to whole samples, not a device error.
 - Model>IR still differs by design. At 88.2 and 96 kHz the spring→IR send arrives 32 samples late (0 at 44.1/48), and levels still match within 0.08 dB.
 
+### Step 12: port drift: PASS (8 Dec 2026)
+`python tests/port_check/check_gen_port.py` on `main` (with the spring-loop fix): all 5 cases at correlation 0.9999999…, maximum relative error 6.6e-7.
+
 ### Still open
-Steps 5–12: CPU, multiple instances, automation, preset recall, zero latency, the 2-hour run, portability, port drift.
+Steps 5–11: CPU, multiple instances, automation, preset recall, zero latency, the 2-hour run, portability. `tools/qa_live.py` prepares the inputs for steps 7–8 and checks the bounces of steps 7 and 9.

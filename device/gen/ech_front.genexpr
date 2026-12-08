@@ -13,6 +13,8 @@ asym(x, k, b) {
 Param drive(0.25, min=0, max=1);
 Param predelay(0, min=0, max=250);
 Param engine_mode(2, min=0, max=4);
+Param kick(0, min=0, max=1000000000);      // KICK button: a counter, every change hits the tank
+Param kick_strength(0.7, min=0, max=1);
 
 History pe_lp(0);
 History de_lp(0);
@@ -20,6 +22,15 @@ History dcx(0);
 History dcy(0);
 History pd_sm(-1);
 Delay pd(30000);
+// spring kick (reference/engine.py kick_gen): samples since kick, strength, thump phase, LCG A
+History kprev(0);
+History kn(1000000000);
+History ka(0);
+History kph(0);
+History kra(12345);
+History kb1(0);
+History kb2(0);
+History kb3(0);
 
 mono = 0.5 * (in1 + in2);
 
@@ -53,6 +64,33 @@ pd_s = pd_sm < 0 ? pd_t : pd_sm + (pd_t - pd_sm) * 0.002;   // ~10 ms glide, sta
 pd_sm = pd_s;
 pd.write(e0);
 eng = pd_s < 1 ? e0 : pd.read(pd_s, interp="linear");
+
+// spring kick (voiced on recordings of real tank hits): burst 220 Hz..1.5 kHz (40 ms)
+// + thud 190 -> 50 Hz (110 ms) + 3 ms crack, into both engines
+kt = 0; kf = 0; ksn = 0; ke = 0; kna = 0; kcl = 0;
+if (kick != kprev) {
+	kprev = kick;
+	kn = 0;
+	ka = kick_strength;
+	kph = 0;
+}
+kra = kra * 1664525 + 1013904223;
+kra = kra - 4294967296 * floor(kra / 4294967296);
+kna = (kra / 2147483648 - 1) * sqrt(samplerate / 48000);
+kcl = 1 - exp(-twopi * min(1500, 0.45 * samplerate) / samplerate);
+if (kn < 3 * samplerate) {
+	kt = kn / samplerate;
+	kb1 = kb1 + (1 - exp(-twopi * 220 / samplerate)) * (kna - kb1);
+	kb2 = kb2 + kcl * ((kna - kb1) - kb2);
+	kb3 = kb3 + kcl * (kb2 - kb3);
+	kf = 50 + 140 * exp(-kt / 0.07);
+	ksn = sin(kph);
+	kph = kph + twopi * kf / samplerate;
+	kph = kph > twopi ? kph - twopi : kph;
+	ke = ka * (2.6 * exp(-kt / 0.04) * kb3 + 0.33 * exp(-kt / 0.11) * ksn + 0.1 * exp(-kt / 0.003) * kna);
+	kn = kn + 1;
+}
+eng = eng + ke;
 
 out1 = eng;
 // Model>IR: the IR is excited by the spring output plus half the direct signal

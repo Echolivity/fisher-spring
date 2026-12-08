@@ -17,7 +17,7 @@ from reference import signals as S  # noqa
 from check_conv_port import run_js  # noqa
 
 
-def run_gen(x, sr, params, ir=None, irsr=None):
+def run_gen(x, sr, params, ir=None, irsr=None, kick_at=None):
     Front, _, _ = load(os.path.join(ROOT, "device/gen/ech_front.genexpr"), "Front")
     Back, _, _ = load(os.path.join(ROOT, "device/gen/ech_back.genexpr"), "Back")
     rng = np.random.default_rng(0)
@@ -40,6 +40,8 @@ def run_gen(x, sr, params, ir=None, irsr=None):
     out = np.zeros((len(x), 2))
     spr = 0.0
     for n in range(len(x)):
+        if kick_at is not None and n == kick_at:      # KICK button: the counter changes
+            f.kick = b.kick = 1.0
         e, cin = f.tick(x[n], x[n], spr)[:2]
         cl = cr = 0.0
         if conv is not None:
@@ -78,15 +80,21 @@ def main():
                                        resonance=0.9, tone=-0.6, width=1.6, modulation=0.6, predelay=20.0), None),
              ("parallel_ir", dict(engine_mode=2, blend=0.5, decay=8.0, damping=0.0), "SYN_ShortTank3S_B"),
              ("ir_only", dict(engine_mode=0, decay=8.0, damping=0.0), "SYN_LongTank2S_A"),
-             ("ir_to_model", dict(engine_mode=3, blend=0.6, decay=3.0, damping=0.3), "SYN_ShortTank3S_B")]
+             ("ir_to_model", dict(engine_mode=3, blend=0.6, decay=3.0, damping=0.3), "SYN_ShortTank3S_B"),
+             ("kick_model", dict(engine_mode=1, kick_strength=1.0), None),
+             ("kick_parallel_ir", dict(engine_mode=2, kick_strength=0.6, decay=8.0, damping=0.0), "SYN_ShortTank3S_B")]
+    from reference.engine import BLOCK
+    KICK_AT = 75 * BLOCK                    # 0.4 s at 48 kHz, on a block boundary (the reference fires per block)
     for name, p, irn in cases:
         p = {**base, **p}
         ir = irsr = None
         if irn:
             ir, irsr = sf.read(os.path.join(ROOT, "ir/originals/synthetic", irn + ".wav"), always_2d=True)
             ir = ir[: int(0.4 * irsr)]
-        ref = Echolivity(sr, p, ir=ir, ir_sr=irsr).process(x)
-        gen = run_gen(x, sr, p, ir, irsr)
+        kick = name.startswith("kick")
+        ref = Echolivity(sr, p, ir=ir, ir_sr=irsr).process(
+            x, automation=(lambda i, eng: eng.kick() if i * BLOCK == KICK_AT else None) if kick else None)
+        gen = run_gen(x, sr, p, ir, irsr, kick_at=KICK_AT if kick else None)
         s = int(0.3 * sr)
         err = float(np.max(np.abs(gen[s:] - ref[s:])) / (np.max(np.abs(ref[s:])) + 1e-12))
         corr = float(np.corrcoef(gen[s:, 0], ref[s:, 0])[0, 1])

@@ -18,11 +18,11 @@
   "openrect": [
    0,
    0,
-   662,
+   740,
    169
   ],
   "openinpresentation": 1,
-  "devicewidth": 662.0,
+  "devicewidth": 740.0,
   "default_fontsize": 10.0,
   "default_fontname": "Arial",
   "gridsize": [
@@ -87,7 +87,7 @@
         "box": {
          "id": "obj-1",
          "maxclass": "codebox",
-         "code": "// ECHOLIVITY gen~ FRONT\n// Port of reference/engine.py: input_stage(), predelay, convolution send routing.\n// in1 L, in2 R, in3 spring->IR send (tapout~, Model>IR only)\n// out1 engine input eng (mono), out2 convolution input\n// gen~ rule: function definitions must come before every other statement\n\nasym(x, k, b) {\n\ttb = tanh(k * b);\n\ts2 = 1 - tb * tb;\n\treturn (tanh(k * (x + b)) - tb) / (k * s2);\n}\n\nParam drive(0.25, min=0, max=1);\nParam predelay(0, min=0, max=250);\nParam engine_mode(2, min=0, max=4);\n\nHistory pe_lp(0);\nHistory de_lp(0);\nHistory dcx(0);\nHistory dcy(0);\nHistory pd_sm(-1);\nDelay pd(30000);\n\nmono = 0.5 * (in1 + in2);\n\na_pe = 1 - exp(-twopi * 1500 / samplerate);\npe = 1.5 * drive;\nk = pow(10, drive * 1.5);\nmakeup = pow(k, -0.8);\nh = clamp((drive - 0.6) / 0.4, 0, 1);\nr_dc = 1 - twopi * 10 / samplerate;\n\n// pre-emphasis -> soft/hard saturation -> de-emphasis -> DC block\np1 = pe_lp + a_pe * (mono - pe_lp);\npe_lp = fixdenorm(p1);\nxe = mono + pe * (mono - p1);\nkx = k * xe;\nsoft = asym(kx, 1, 0.15);\nhard = kx / pow(1 + pow(abs(kx), 6), 1 / 6);\ny = ((1 - h) * soft + h * hard) * makeup;\nd1 = de_lp + a_pe * (y - de_lp);\nde_lp = fixdenorm(d1);\ny2 = d1 + (y - d1) / (1 + pe);\ndc = y2 - dcx + r_dc * dcy;\ndcx = y2;\ndcy = fixdenorm(dc);\n\ne0 = dc;\n\n// predelay (smoothed, linear interpolation)\npd_t = predelay * 0.001 * samplerate;\npd_s = pd_sm < 0 ? pd_t : pd_sm + (pd_t - pd_sm) * 0.002;   // ~10 ms glide, starts on target\npd_sm = pd_s;\npd.write(e0);\neng = pd_s < 1 ? e0 : pd.read(pd_s, interp=\"linear\");\n\nout1 = eng;\n// Model>IR: the IR is excited by the spring output plus half the direct signal\nout2 = engine_mode > 3.5 ? (in3 + 0.5 * eng) : eng;\n",
+         "code": "// ECHOLIVITY gen~ FRONT\n// Port of reference/engine.py: input_stage(), predelay, convolution send routing.\n// in1 L, in2 R, in3 spring->IR send (tapout~, Model>IR only)\n// out1 engine input eng (mono), out2 convolution input\n// gen~ rule: function definitions must come before every other statement\n\nasym(x, k, b) {\n\ttb = tanh(k * b);\n\ts2 = 1 - tb * tb;\n\treturn (tanh(k * (x + b)) - tb) / (k * s2);\n}\n\nParam drive(0.25, min=0, max=1);\nParam predelay(0, min=0, max=250);\nParam engine_mode(2, min=0, max=4);\nParam kick(0, min=0, max=1000000000);      // KICK button: a counter, every change hits the tank\nParam kick_strength(0.7, min=0, max=1);\n\nHistory pe_lp(0);\nHistory de_lp(0);\nHistory dcx(0);\nHistory dcy(0);\nHistory pd_sm(-1);\nDelay pd(30000);\n// spring kick (reference/engine.py kick_gen): samples since kick, strength, thump phase, LCG A\nHistory kprev(0);\nHistory kn(1000000000);\nHistory ka(0);\nHistory kph(0);\nHistory kra(12345);\nHistory kb1(0);\nHistory kb2(0);\nHistory kb3(0);\n\nmono = 0.5 * (in1 + in2);\n\na_pe = 1 - exp(-twopi * 1500 / samplerate);\npe = 1.5 * drive;\nk = pow(10, drive * 1.5);\nmakeup = pow(k, -0.8);\nh = clamp((drive - 0.6) / 0.4, 0, 1);\nr_dc = 1 - twopi * 10 / samplerate;\n\n// pre-emphasis -> soft/hard saturation -> de-emphasis -> DC block\np1 = pe_lp + a_pe * (mono - pe_lp);\npe_lp = fixdenorm(p1);\nxe = mono + pe * (mono - p1);\nkx = k * xe;\nsoft = asym(kx, 1, 0.15);\nhard = kx / pow(1 + pow(abs(kx), 6), 1 / 6);\ny = ((1 - h) * soft + h * hard) * makeup;\nd1 = de_lp + a_pe * (y - de_lp);\nde_lp = fixdenorm(d1);\ny2 = d1 + (y - d1) / (1 + pe);\ndc = y2 - dcx + r_dc * dcy;\ndcx = y2;\ndcy = fixdenorm(dc);\n\ne0 = dc;\n\n// predelay (smoothed, linear interpolation)\npd_t = predelay * 0.001 * samplerate;\npd_s = pd_sm < 0 ? pd_t : pd_sm + (pd_t - pd_sm) * 0.002;   // ~10 ms glide, starts on target\npd_sm = pd_s;\npd.write(e0);\neng = pd_s < 1 ? e0 : pd.read(pd_s, interp=\"linear\");\n\n// spring kick (voiced on recordings of real tank hits): burst 220 Hz..1.5 kHz (40 ms)\n// + thud 190 -> 50 Hz (110 ms) + 3 ms crack, into both engines\nkt = 0; kf = 0; ksn = 0; ke = 0; kna = 0; kcl = 0;\nif (kick != kprev) {\n\tkprev = kick;\n\tkn = 0;\n\tka = kick_strength;\n\tkph = 0;\n}\nkra = kra * 1664525 + 1013904223;\nkra = kra - 4294967296 * floor(kra / 4294967296);\nkna = (kra / 2147483648 - 1) * sqrt(samplerate / 48000);\nkcl = 1 - exp(-twopi * min(1500, 0.45 * samplerate) / samplerate);\nif (kn < 3 * samplerate) {\n\tkt = kn / samplerate;\n\tkb1 = kb1 + (1 - exp(-twopi * 220 / samplerate)) * (kna - kb1);\n\tkb2 = kb2 + kcl * ((kna - kb1) - kb2);\n\tkb3 = kb3 + kcl * (kb2 - kb3);\n\tkf = 50 + 140 * exp(-kt / 0.07);\n\tksn = sin(kph);\n\tkph = kph + twopi * kf / samplerate;\n\tkph = kph > twopi ? kph - twopi : kph;\n\tke = ka * (2.6 * exp(-kt / 0.04) * kb3 + 0.33 * exp(-kt / 0.11) * ksn + 0.1 * exp(-kt / 0.003) * kna);\n\tkn = kn + 1;\n}\neng = eng + ke;\n\nout1 = eng;\n// Model>IR: the IR is excited by the spring output plus half the direct signal\nout2 = engine_mode > 3.5 ? (in3 + 0.5 * eng) : eng;\n",
          "fontface": 0,
          "fontname": "<Monospaced>",
          "fontsize": 11,
@@ -442,7 +442,7 @@
         "box": {
          "id": "obj-1",
          "maxclass": "codebox",
-         "code": "// ECHOLIVITY gen~ BACK\n// Port of reference/engine.py: spring_process(), engine routing,\n// output_stage().\n// in1 dry L, in2 dry R, in3 engine input e (from FRONT),\n// in4 convolution L, in5 convolution R\n// out1 L, out2 R, out3 spring->IR send (-> tapin~, Model>IR only)\n// gen~ rule: function definitions must come before every other statement\n\nasym(x, k, b) {\n\ttb = tanh(k * b);\n\ts2 = 1 - tb * tb;\n\treturn (tanh(k * (x + b)) - tb) / (k * s2);\n}\n\nopc(fc) {\n\treturn 1 - exp(-twopi * fc / samplerate);\n}\n\nParam decay(2.0, min=0.3, max=8);\nParam damping(0.8, min=0, max=1);\nParam boing(0.4, min=0, max=1);\nParam tension(0.44, min=0, max=1);\nParam dispersion(0.55, min=0, max=1);\nParam resonance(0.35, min=0, max=1);\nParam movement(0.3, min=0, max=1);\nParam modulation(0.15, min=0, max=1);\nParam engine_mode(2, min=0, max=4);\nParam ir_level(0, min=-24, max=6);\nParam model_level(0, min=-24, max=6);\nParam blend(0.5, min=0, max=1);\nParam tone(0, min=-1, max=1);\nParam width(1, min=0, max=2);\nParam drive(0.25, min=0, max=1);\nParam drywet(0.35, min=0, max=1);   // Live parameter 'Mix' (gen~ reserves the name mix)\nParam output(0, min=-24, max=6);\nParam have_ir(0, min=0, max=1);            // set by ir_loader.js\n\nDelay sp0(12000);\nDelay sp1(12000);\nData ap(256, 2);          // 64 stages x Kmax 4, per spring\nData st(64);              // misc state, see indices below\n\n// state indices\n// 0,1 delay smooth  2 g smooth  3 hp  4 lp  5 envf  6 envs  7 swx  8 swv  9 slap\n// 10,11 wob  12,13 wob2  14 lfo  15,16 damp  17-20 peak tdf2  21,22 splash\n// 23-26 out dc  27 api  39-43,50 output  44 init  45-49 gain smooth  51-56,58,59 tank/recovery\n\n\n// gen~ scoping: declare variables used inside loops/ifs at the top level\ni = 0; idx = 0; wd0 = 0; wa = 0; wd1 = 0; wb = 0; gi = 0; gm = 0;\n\nmode = floor(engine_mode + 0.5);\nserial = mode >= 3 ? 1 : 0;\n\n// ---------------- parameter smoothing (20 ms) ----------------\nsm = 1 - exp(-1 / (0.02 * samplerate));\nirg_t = pow(10, ir_level / 20);\nmdg_t = pow(10, model_level / 20);\nirg = st.peek(45) + sm * (irg_t - st.peek(45));     st.poke(irg, 45);\nmdg = st.peek(46) + sm * (mdg_t - st.peek(46));     st.poke(mdg, 46);\nbl = st.peek(47) + sm * (blend - st.peek(47));      st.poke(bl, 47);\nmx = st.peek(48) + sm * (drywet - st.peek(48));        st.poke(mx, 48);\ngo_t = pow(10, output / 20);\ngo = st.peek(49) + sm * (go_t - st.peek(49));       st.poke(go, 49);\n\n// ---------------- spring model ----------------\nK = max(1, floor(samplerate / 22050 + 0.5));\ndec = decay * (serial ? 0.3 : 1);\na0 = -(0.45 + 0.35 * dispersion);\n// spring geometry: Fisher K-10 manual, one-way 29 / 37 ms (tension 0.44)\nloop_s = 0.08 - 0.05 * tension;\nratio = 37 / 29;\nap_dc = 64 * K * (1 - a0) / (1 + a0);\n// effective loop time at 400 Hz (the cascade delays lows far more than mids)\ncw = cos(K * twopi * 400 / samplerate);\ntdl_lo = K * (1 - a0 * a0) / (1 + 2 * a0 * cw + a0 * a0);\nloop_eff = (max(loop_s * samplerate - ap_dc, 8) + 64 * tdl_lo) / samplerate;\ng_t = pow(10, -3 * loop_eff / (1.15 * dec));\nfr = 900 + 2100 * tension;\ngdb = 60 * loop_eff * 2 * resonance / dec;\nA = pow(10, gdb / 40);\nw0 = twopi * fr / samplerate;\nalpha = sin(w0) / 3;\na0n = 1 + alpha / A;\nb0 = (1 + alpha * A) / a0n;\nb1 = (-2 * cos(w0)) / a0n;\nb2 = (1 - alpha * A) / a0n;\na1 = (-2 * cos(w0)) / a0n;\na2 = (1 - alpha / A) / a0n;\npnorm = 1 / (A * A);\nc_damp = opc(1500 + 9500 * pow(1 - damping, 2));\nout_scale = sqrt(max(1 - g_t * g_t, 0.0001)) * 5.5;\nr_dc = 1 - twopi * 10 / samplerate;\n\n// spring input: IR>Model feeds the convolution output to the springs\ns_in = mode == 3 ? 0.5 * (in4 + in5) * irg : in3;\n\n// tank feed high-passes, Fisher K-10 values (C1/R3 ~300 Hz, C3/R7 59 Hz)\nhpst = st.peek(3) + opc(300) * (s_in - st.peek(3));\nst.poke(fixdenorm(hpst), 3);\nlpst = st.peek(4) + opc(59) * ((s_in - hpst) - st.peek(4));\nst.poke(fixdenorm(lpst), 4);\nxin = (s_in - hpst) - lpst;\n\n// transient detector -> slap / sway\nax = abs(s_in);\nenvf = st.peek(5) + opc(1 / (twopi * 0.001)) * (ax - st.peek(5));\nenvs = st.peek(6) + opc(1 / (twopi * 0.06)) * (ax - st.peek(6));\nst.poke(fixdenorm(envf), 5);\nst.poke(fixdenorm(envs), 6);\ntr = max(envf - 1.5 * envs, 0);\nhit = min(tr * 8, 1);\nif ((noise() + 1) * 0.5 < movement * 0.4 / samplerate) {\n\thit = max(hit, 0.3 + 0.2 * (noise() + 1));\n}\nslap = max(st.peek(9) * exp(-1 / (0.12 * samplerate)), hit);\nst.poke(fixdenorm(slap), 9);\nw_sw = twopi * 6 / samplerate;\nr_sw = exp(-1 / (0.4 * samplerate));\nsx = st.peek(7);\nsv = st.peek(8);\nnx = r_sw * (cos(w_sw) * sx - sin(w_sw) * sv) + hit * 0.02;\nnv = r_sw * (sin(w_sw) * sx + cos(w_sw) * sv);\nst.poke(fixdenorm(nx), 7);\nst.poke(fixdenorm(nv), 8);\nsway = clamp(nx * 10, -1, 1);\n\nlfo = st.peek(14) + twopi * (0.2 + 0.9 * modulation) / samplerate;\nlfo = lfo > twopi ? lfo - twopi : lfo;\nst.poke(lfo, 14);\n\ng = st.peek(2) + sm * (g_t - st.peek(2));\nst.poke(g, 2);\n\nnz = noise();\nsp_h = st.peek(21) + opc(2500) * (nz - st.peek(21));\nst.poke(fixdenorm(sp_h), 21);\nsp_l = st.peek(22) + opc(6000) * ((nz - sp_h) - st.peek(22));\nst.poke(fixdenorm(sp_l), 22);\nsplash = sp_l * boing * slap * envs * 1.5;\n\nc_wob = opc(0.7);\nw0a = st.peek(10) + c_wob * (noise() - st.peek(10));\nw1a = st.peek(11) + c_wob * (noise() - st.peek(11));\nst.poke(fixdenorm(w0a), 10);\nst.poke(fixdenorm(w1a), 11);\nw0b = st.peek(12) + c_wob * (w0a - st.peek(12));\nw1b = st.peek(13) + c_wob * (w1a - st.peek(13));\nst.poke(fixdenorm(w0b), 12);\nst.poke(fixdenorm(w1b), 13);\n\nmod0 = 1 + 0.006 * movement * w0b * 40 + 0.004 * modulation * sin(lfo) + 0.03 * boing * sway;\nmod1 = 1 + 0.006 * movement * w1b * 40 + 0.004 * modulation * sin(lfo + 0.5 * pi) - 0.024 * boing * sway;\ndt0 = clamp(loop_s * samplerate * mod0 - ap_dc, 8, 11990);\ndt1 = clamp(loop_s * ratio * samplerate * mod1 - ap_dc, 8, 11990);\ninit = st.peek(44);\nd0 = init < 0.5 ? dt0 : st.peek(0) + sm * (dt0 - st.peek(0));\nd1 = init < 0.5 ? dt1 : st.peek(1) + sm * (dt1 - st.peek(1));\nst.poke(d0, 0);\nst.poke(d1, 1);\nst.poke(1, 44);\n\n// read. In gen~, Delay.read(t) before this tick's write gives a delay of t - 1 samples\n// (one less than assumed before), so the reference's delay t is gen~'s read(t + 2).\n// Measured in Live 12 / Max 9 (QA step 3, 4 Dec 2026): with \"+ 1\" every loop was one\n// sample short; a translator offset of exactly 1 reproduced the bounce (corr 1.0000).\ny0 = sp0.read(d0 + 2, interp=\"cubic\");\ny1 = sp1.read(d1 + 2, interp=\"cubic\");\n// output transducer: one-way = half round trip incl. half the dispersion\ncw1 = cos(K * twopi * 1000 / samplerate);\nap_1k = 64 * K * (1 - a0 * a0) / (1 + 2 * a0 * cw1 + a0 * a0);\no0 = sp0.read(max(1, 0.5 * (d0 - ap_1k)) + 2, interp=\"cubic\");\no1 = sp1.read(max(1, 0.5 * (d1 - ap_1k)) + 2, interp=\"cubic\");\ncth = cos(0.12);\nsth = sin(0.12);\nc0 = cth * y0 + sth * y1;\nc1 = -sth * y0 + cth * y1;\n\na_mod = max(a0 * (1 + 0.04 * movement * w0b * 40), -0.9);\napi = st.peek(27);\nthr = max(1 - 0.7 * boing * slap, 0.25);\n\nv0 = xin + g * c0 + splash;\nv1 = xin + g * c1 + splash;\nfor (i = 0; i < 64; i += 1) {\n\tidx = i * 4 + api;\n\twd0 = ap.peek(idx, 0);\n\twa = v0 - a_mod * wd0;\n\tv0 = a_mod * wa + wd0;\n\tap.poke(fixdenorm(wa), idx, 0);\n\twd1 = ap.peek(idx, 1);\n\twb = v1 - a_mod * wd1;\n\tv1 = a_mod * wb + wd1;\n\tap.poke(fixdenorm(wb), idx, 1);\n}\nst.poke(api + 1 >= K ? 0 : api + 1, 27);\n\ndm0 = st.peek(15) + c_damp * (v0 - st.peek(15));\ndm1 = st.peek(16) + c_damp * (v1 - st.peek(16));\nst.poke(fixdenorm(dm0), 15);\nst.poke(fixdenorm(dm1), 16);\n\nyb0 = b0 * dm0 + st.peek(17);\nst.poke(fixdenorm(b1 * dm0 - a1 * yb0 + st.peek(18)), 17);\nst.poke(fixdenorm(b2 * dm0 - a2 * yb0), 18);\nyb1 = b0 * dm1 + st.peek(19);\nst.poke(fixdenorm(b1 * dm1 - a1 * yb1 + st.peek(20)), 19);\nst.poke(fixdenorm(b2 * dm1 - a2 * yb1), 20);\n\nq0 = thr * tanh(yb0 * pnorm / thr);\nq1 = thr * tanh(yb1 * pnorm / thr);\nsp0.write(fixdenorm(q0));\nsp1.write(fixdenorm(q1));\n\n// output side: tank transducers (fitted to the K-10 IR: HP 200 Hz, 2nd-order LP 8 kHz),\n// then the K-10 recovery amp, which its 680k||12pF feedback makes ~flat (LP 13 kHz)\nc_r1 = opc(200);\nc_r2 = opc(min(8000, 0.45 * samplerate));\nc_r3 = opc(min(13000, 0.45 * samplerate));\nra = st.peek(51) + c_r1 * (o0 - st.peek(51)); st.poke(fixdenorm(ra), 51); o0 = o0 - ra;\nrb = st.peek(52) + c_r2 * (o0 - st.peek(52)); st.poke(fixdenorm(rb), 52); o0 = rb;\nrc = st.peek(53) + c_r2 * (o0 - st.peek(53)); st.poke(fixdenorm(rc), 53); o0 = rc;\nrg = st.peek(58) + c_r3 * (o0 - st.peek(58)); st.poke(fixdenorm(rg), 58); o0 = rg;\nrd = st.peek(54) + c_r1 * (o1 - st.peek(54)); st.poke(fixdenorm(rd), 54); o1 = o1 - rd;\nre2 = st.peek(55) + c_r2 * (o1 - st.peek(55)); st.poke(fixdenorm(re2), 55); o1 = re2;\nrf = st.peek(56) + c_r2 * (o1 - st.peek(56)); st.poke(fixdenorm(rf), 56); o1 = rf;\nrh = st.peek(59) + c_r3 * (o1 - st.peek(59)); st.poke(fixdenorm(rh), 59); o1 = rh;\noo0 = o0 * out_scale;\noo1 = o1 * out_scale;\ndcl = oo0 - st.peek(23) + r_dc * st.peek(24);\nst.poke(oo0, 23);\nst.poke(fixdenorm(dcl), 24);\ndcr = oo1 - st.peek(25) + r_dc * st.peek(26);\nst.poke(oo1, 25);\nst.poke(fixdenorm(dcr), 26);\nsL = dcl * mdg;\nsR = dcr * mdg;\n\n// ---------------- engine routing ----------------\ncL = in4 * irg;\ncR = in5 * irg;\nwL = 0;\nwR = 0;\nif (have_ir < 0.5 && mode != 1) {\n\twL = mode == 0 ? 0 : sL;\n\twR = mode == 0 ? 0 : sR;\n} else if (mode == 0) {\n\twL = cL; wR = cR;\n} else if (mode == 1) {\n\twL = sL; wR = sR;\n} else if (mode == 2) {\n\tgi = cos(0.5 * pi * bl);\n\tgm = sin(0.5 * pi * bl);\n\twL = gi * cL + gm * sL; wR = gi * cR + gm * sR;\n} else if (mode == 3) {\n\twL = (1 - bl) * cL + bl * sL; wR = (1 - bl) * cR + bl * sR;\n} else {\n\twL = (1 - bl) * sL + bl * cL; wR = (1 - bl) * sR + bl * cR;\n}\nout3 = 0.5 * (sL + sR);\n\n// ---------------- output section ----------------\nc_t = opc(900);\ngl = pow(10, -6 * tone / 40);\ngh = pow(10, 6 * tone / 40);\ntl = st.peek(39) + c_t * (wL - st.peek(39)); st.poke(fixdenorm(tl), 39);\ntrr = st.peek(40) + c_t * (wR - st.peek(40)); st.poke(fixdenorm(trr), 40);\nl = tl * gl + (wL - tl) * gh;\nr = trr * gl + (wR - trr) * gh;\nm = 0.5 * (l + r);\ns = 0.5 * (l - r) * width;\nl = asym(m + s, 1 + 2 * drive, 0.1);\nr = asym(m - s, 1 + 2 * drive, 0.1);\nodl = l - st.peek(41) + r_dc * st.peek(42); st.poke(l, 41); st.poke(fixdenorm(odl), 42);\nodr = r - st.peek(43) + r_dc * st.peek(50); st.poke(r, 43); st.poke(fixdenorm(odr), 50);\ngw = sin(0.5 * pi * mx);\ngd = cos(0.5 * pi * mx);\nout1 = (gd * in1 + gw * odl) * go;\nout2 = (gd * in2 + gw * odr) * go;\n",
+         "code": "// ECHOLIVITY gen~ BACK\n// Port of reference/engine.py: spring_process(), engine routing,\n// output_stage().\n// in1 dry L, in2 dry R, in3 engine input e (from FRONT),\n// in4 convolution L, in5 convolution R\n// out1 L, out2 R, out3 spring->IR send (-> tapin~, Model>IR only)\n// gen~ rule: function definitions must come before every other statement\n\nasym(x, k, b) {\n\ttb = tanh(k * b);\n\ts2 = 1 - tb * tb;\n\treturn (tanh(k * (x + b)) - tb) / (k * s2);\n}\n\nopc(fc) {\n\treturn 1 - exp(-twopi * fc / samplerate);\n}\n\nParam decay(2.0, min=0.3, max=8);\nParam damping(0.8, min=0, max=1);\nParam boing(0.4, min=0, max=1);\nParam tension(0.44, min=0, max=1);\nParam dispersion(0.55, min=0, max=1);\nParam resonance(0.35, min=0, max=1);\nParam movement(0.3, min=0, max=1);\nParam modulation(0.15, min=0, max=1);\nParam engine_mode(2, min=0, max=4);\nParam ir_level(0, min=-24, max=6);\nParam model_level(0, min=-24, max=6);\nParam blend(0.5, min=0, max=1);\nParam tone(0, min=-1, max=1);\nParam width(1, min=0, max=2);\nParam drive(0.25, min=0, max=1);\nParam drywet(0.35, min=0, max=1);   // Live parameter 'Mix' (gen~ reserves the name mix)\nParam output(0, min=-24, max=6);\nParam have_ir(0, min=0, max=1);            // set by ir_loader.js\nParam kick(0, min=0, max=1000000000);      // KICK button counter (see FRONT)\nParam kick_strength(0.7, min=0, max=1);\n\nDelay sp0(12000);\nDelay sp1(12000);\nData ap(256, 2);          // 64 stages x Kmax 4, per spring\nData st(64);              // misc state, see indices below\n// spring kick (reference kick_gen): samples since kick, strength, thump phase, LCG B, splash filters\nHistory kprev(0);\nHistory kn(1000000000);\nHistory ka(0);\nHistory kph(0);\nHistory krb(67890);\nHistory ksh(0);\nHistory kb1(0);\nHistory kb2(0);\nHistory kb3(0);\nHistory ksl(0);\n\n// state indices\n// 0,1 delay smooth  2 g smooth  3 hp  4 lp  5 envf  6 envs  7 swx  8 swv  9 slap\n// 10,11 wob  12,13 wob2  14 lfo  15,16 damp  17-20 peak tdf2  21,22 splash\n// 23-26 out dc  27 api  39-43,50 output  44 init  45-49 gain smooth  51-56,58,59 tank/recovery\n\n\n// gen~ scoping: declare variables used inside loops/ifs at the top level\ni = 0; idx = 0; wd0 = 0; wa = 0; wd1 = 0; wb = 0; gi = 0; gm = 0;\nkt = 0; kf = 0; ksn = 0; kth = 0; kenv = 0; khit = 0; knz = 0; knb = 0; kcl = 0;\n\nmode = floor(engine_mode + 0.5);\nserial = mode >= 3 ? 1 : 0;\n\n// ---------------- parameter smoothing (20 ms) ----------------\nsm = 1 - exp(-1 / (0.02 * samplerate));\nirg_t = pow(10, ir_level / 20);\nmdg_t = pow(10, model_level / 20);\nirg = st.peek(45) + sm * (irg_t - st.peek(45));     st.poke(irg, 45);\nmdg = st.peek(46) + sm * (mdg_t - st.peek(46));     st.poke(mdg, 46);\nbl = st.peek(47) + sm * (blend - st.peek(47));      st.poke(bl, 47);\nmx = st.peek(48) + sm * (drywet - st.peek(48));        st.poke(mx, 48);\ngo_t = pow(10, output / 20);\ngo = st.peek(49) + sm * (go_t - st.peek(49));       st.poke(go, 49);\n\n// ---------------- spring model ----------------\nK = max(1, floor(samplerate / 22050 + 0.5));\ndec = decay * (serial ? 0.3 : 1);\na0 = -(0.45 + 0.35 * dispersion);\n// spring geometry: Fisher K-10 manual, one-way 29 / 37 ms (tension 0.44)\nloop_s = 0.08 - 0.05 * tension;\nratio = 37 / 29;\nap_dc = 64 * K * (1 - a0) / (1 + a0);\n// effective loop time at 400 Hz (the cascade delays lows far more than mids)\ncw = cos(K * twopi * 400 / samplerate);\ntdl_lo = K * (1 - a0 * a0) / (1 + 2 * a0 * cw + a0 * a0);\nloop_eff = (max(loop_s * samplerate - ap_dc, 8) + 64 * tdl_lo) / samplerate;\ng_t = pow(10, -3 * loop_eff / (1.15 * dec));\nfr = 900 + 2100 * tension;\ngdb = 60 * loop_eff * 2 * resonance / dec;\nA = pow(10, gdb / 40);\nw0 = twopi * fr / samplerate;\nalpha = sin(w0) / 3;\na0n = 1 + alpha / A;\nb0 = (1 + alpha * A) / a0n;\nb1 = (-2 * cos(w0)) / a0n;\nb2 = (1 - alpha * A) / a0n;\na1 = (-2 * cos(w0)) / a0n;\na2 = (1 - alpha / A) / a0n;\npnorm = 1 / (A * A);\nc_damp = opc(1500 + 9500 * pow(1 - damping, 2));\nout_scale = sqrt(max(1 - g_t * g_t, 0.0001)) * 5.5;\nr_dc = 1 - twopi * 10 / samplerate;\n\n// spring input: IR>Model feeds the convolution output to the springs\ns_in = mode == 3 ? 0.5 * (in4 + in5) * irg : in3;\n\n// tank feed high-passes, Fisher K-10 values (C1/R3 ~300 Hz, C3/R7 59 Hz)\nhpst = st.peek(3) + opc(300) * (s_in - st.peek(3));\nst.poke(fixdenorm(hpst), 3);\nlpst = st.peek(4) + opc(59) * ((s_in - hpst) - st.peek(4));\nst.poke(fixdenorm(lpst), 4);\nxin = (s_in - hpst) - lpst;\n\n// spring kick: mechanical part (thump into the loops, sway kick, clatter, splash)\nif (kick != kprev) {\n\tkprev = kick;\n\tkn = 0;\n\tka = kick_strength;\n\tkph = 0;\n}\nkrb = krb * 1664525 + 1013904223;\nkrb = krb - 4294967296 * floor(krb / 4294967296);\nknb = (krb / 2147483648 - 1) * sqrt(samplerate / 48000);\nkcl = 1 - exp(-twopi * min(1500, 0.45 * samplerate) / samplerate);\nif (kn < 3 * samplerate) {\n\tkt = kn / samplerate;\n\tkb1 = kb1 + (1 - exp(-twopi * 220 / samplerate)) * (knb - kb1);\n\tkb2 = kb2 + kcl * ((knb - kb1) - kb2);\n\tkb3 = kb3 + kcl * (kb2 - kb3);\n\tkf = 50 + 140 * exp(-kt / 0.07);\n\tksn = sin(kph);\n\tkph = kph + twopi * kf / samplerate;\n\tkph = kph > twopi ? kph - twopi : kph;\n\tkth = ka * 0.6 * (2.6 * exp(-kt / 0.04) * kb3 + 0.33 * exp(-kt / 0.11) * ksn);\n\tkenv = ka * exp(-kt / 0.6);\n\tkhit = kn == 0 ? ka : 0;\n\tknz = knb;\n\tkn = kn + 1;\n}\n\n// transient detector -> slap / sway\nax = abs(s_in);\nenvf = st.peek(5) + opc(1 / (twopi * 0.001)) * (ax - st.peek(5));\nenvs = st.peek(6) + opc(1 / (twopi * 0.06)) * (ax - st.peek(6));\nst.poke(fixdenorm(envf), 5);\nst.poke(fixdenorm(envs), 6);\ntr = max(envf - 1.5 * envs, 0);\nhit = min(tr * 8, 1);\nif ((noise() + 1) * 0.5 < movement * 0.4 / samplerate) {\n\thit = max(hit, 0.3 + 0.2 * (noise() + 1));\n}\nhit = max(hit, khit);\nbk = max(boing, kenv);\nslap = max(st.peek(9) * exp(-1 / (0.12 * samplerate)), hit);\nst.poke(fixdenorm(slap), 9);\nw_sw = twopi * 6 / samplerate;\nr_sw = exp(-1 / (0.4 * samplerate));\nsx = st.peek(7);\nsv = st.peek(8);\nnx = r_sw * (cos(w_sw) * sx - sin(w_sw) * sv) + hit * 0.02 + khit * 0.06;\nnv = r_sw * (sin(w_sw) * sx + cos(w_sw) * sv);\nst.poke(fixdenorm(nx), 7);\nst.poke(fixdenorm(nv), 8);\nsway = clamp(nx * 10, -1, 1);\n\nlfo = st.peek(14) + twopi * (0.2 + 0.9 * modulation) / samplerate;\nlfo = lfo > twopi ? lfo - twopi : lfo;\nst.poke(lfo, 14);\n\ng = st.peek(2) + sm * (g_t - st.peek(2));\nst.poke(g, 2);\n\nnz = noise();\nsp_h = st.peek(21) + opc(2500) * (nz - st.peek(21));\nst.poke(fixdenorm(sp_h), 21);\nsp_l = st.peek(22) + opc(6000) * ((nz - sp_h) - st.peek(22));\nst.poke(fixdenorm(sp_l), 22);\nsplash = sp_l * boing * slap * envs * 1.5;\nkh1 = ksh + opc(2500) * (knz - ksh);\nksh = fixdenorm(kh1);\nkl1 = ksl + opc(6000) * ((knz - kh1) - ksl);\nksl = fixdenorm(kl1);\nsplash = splash + kl1 * kenv * kenv * 0.15;\n\nc_wob = opc(0.7);\nw0a = st.peek(10) + c_wob * (noise() - st.peek(10));\nw1a = st.peek(11) + c_wob * (noise() - st.peek(11));\nst.poke(fixdenorm(w0a), 10);\nst.poke(fixdenorm(w1a), 11);\nw0b = st.peek(12) + c_wob * (w0a - st.peek(12));\nw1b = st.peek(13) + c_wob * (w1a - st.peek(13));\nst.poke(fixdenorm(w0b), 12);\nst.poke(fixdenorm(w1b), 13);\n\nmod0 = 1 + 0.006 * movement * w0b * 40 + 0.004 * modulation * sin(lfo) + 0.03 * bk * sway;\nmod1 = 1 + 0.006 * movement * w1b * 40 + 0.004 * modulation * sin(lfo + 0.5 * pi) - 0.024 * bk * sway;\ndt0 = clamp(loop_s * samplerate * mod0 - ap_dc, 8, 11990);\ndt1 = clamp(loop_s * ratio * samplerate * mod1 - ap_dc, 8, 11990);\ninit = st.peek(44);\nd0 = init < 0.5 ? dt0 : st.peek(0) + sm * (dt0 - st.peek(0));\nd1 = init < 0.5 ? dt1 : st.peek(1) + sm * (dt1 - st.peek(1));\nst.poke(d0, 0);\nst.poke(d1, 1);\nst.poke(1, 44);\n\n// read. In gen~, Delay.read(t) before this tick's write gives a delay of t - 1 samples\n// (one less than assumed before), so the reference's delay t is gen~'s read(t + 2).\n// Measured in Live 12 / Max 9 (QA step 3, 4 Dec 2026): with \"+ 1\" every loop was one\n// sample short; a translator offset of exactly 1 reproduced the bounce (corr 1.0000).\ny0 = sp0.read(d0 + 2, interp=\"cubic\");\ny1 = sp1.read(d1 + 2, interp=\"cubic\");\n// output transducer: one-way = half round trip incl. half the dispersion\ncw1 = cos(K * twopi * 1000 / samplerate);\nap_1k = 64 * K * (1 - a0 * a0) / (1 + 2 * a0 * cw1 + a0 * a0);\no0 = sp0.read(max(1, 0.5 * (d0 - ap_1k)) + 2, interp=\"cubic\");\no1 = sp1.read(max(1, 0.5 * (d1 - ap_1k)) + 2, interp=\"cubic\");\ncth = cos(0.12);\nsth = sin(0.12);\nc0 = cth * y0 + sth * y1;\nc1 = -sth * y0 + cth * y1;\n\na_mod = max(a0 * (1 + 0.04 * movement * w0b * 40), -0.9);\napi = st.peek(27);\nthr = max(1 - 0.7 * max(boing * slap, 0.6 * kenv), 0.25);\n\nv0 = xin + g * c0 + splash + kth;\nv1 = xin + g * c1 + splash - kth * 0.8;\nfor (i = 0; i < 64; i += 1) {\n\tidx = i * 4 + api;\n\twd0 = ap.peek(idx, 0);\n\twa = v0 - a_mod * wd0;\n\tv0 = a_mod * wa + wd0;\n\tap.poke(fixdenorm(wa), idx, 0);\n\twd1 = ap.peek(idx, 1);\n\twb = v1 - a_mod * wd1;\n\tv1 = a_mod * wb + wd1;\n\tap.poke(fixdenorm(wb), idx, 1);\n}\nst.poke(api + 1 >= K ? 0 : api + 1, 27);\n\ndm0 = st.peek(15) + c_damp * (v0 - st.peek(15));\ndm1 = st.peek(16) + c_damp * (v1 - st.peek(16));\nst.poke(fixdenorm(dm0), 15);\nst.poke(fixdenorm(dm1), 16);\n\nyb0 = b0 * dm0 + st.peek(17);\nst.poke(fixdenorm(b1 * dm0 - a1 * yb0 + st.peek(18)), 17);\nst.poke(fixdenorm(b2 * dm0 - a2 * yb0), 18);\nyb1 = b0 * dm1 + st.peek(19);\nst.poke(fixdenorm(b1 * dm1 - a1 * yb1 + st.peek(20)), 19);\nst.poke(fixdenorm(b2 * dm1 - a2 * yb1), 20);\n\nq0 = thr * tanh(yb0 * pnorm / thr);\nq1 = thr * tanh(yb1 * pnorm / thr);\nsp0.write(fixdenorm(q0));\nsp1.write(fixdenorm(q1));\n\n// output side: tank transducers (fitted to the K-10 IR: HP 200 Hz, 2nd-order LP 8 kHz),\n// then the K-10 recovery amp, which its 680k||12pF feedback makes ~flat (LP 13 kHz)\nc_r1 = opc(200);\nc_r2 = opc(min(8000, 0.45 * samplerate));\nc_r3 = opc(min(13000, 0.45 * samplerate));\nra = st.peek(51) + c_r1 * (o0 - st.peek(51)); st.poke(fixdenorm(ra), 51); o0 = o0 - ra;\nrb = st.peek(52) + c_r2 * (o0 - st.peek(52)); st.poke(fixdenorm(rb), 52); o0 = rb;\nrc = st.peek(53) + c_r2 * (o0 - st.peek(53)); st.poke(fixdenorm(rc), 53); o0 = rc;\nrg = st.peek(58) + c_r3 * (o0 - st.peek(58)); st.poke(fixdenorm(rg), 58); o0 = rg;\nrd = st.peek(54) + c_r1 * (o1 - st.peek(54)); st.poke(fixdenorm(rd), 54); o1 = o1 - rd;\nre2 = st.peek(55) + c_r2 * (o1 - st.peek(55)); st.poke(fixdenorm(re2), 55); o1 = re2;\nrf = st.peek(56) + c_r2 * (o1 - st.peek(56)); st.poke(fixdenorm(rf), 56); o1 = rf;\nrh = st.peek(59) + c_r3 * (o1 - st.peek(59)); st.poke(fixdenorm(rh), 59); o1 = rh;\noo0 = o0 * out_scale;\noo1 = o1 * out_scale;\ndcl = oo0 - st.peek(23) + r_dc * st.peek(24);\nst.poke(oo0, 23);\nst.poke(fixdenorm(dcl), 24);\ndcr = oo1 - st.peek(25) + r_dc * st.peek(26);\nst.poke(oo1, 25);\nst.poke(fixdenorm(dcr), 26);\nsL = dcl * mdg;\nsR = dcr * mdg;\n\n// ---------------- engine routing ----------------\ncL = in4 * irg;\ncR = in5 * irg;\nwL = 0;\nwR = 0;\nif (have_ir < 0.5 && mode != 1) {\n\twL = mode == 0 ? 0 : sL;\n\twR = mode == 0 ? 0 : sR;\n} else if (mode == 0) {\n\twL = cL; wR = cR;\n} else if (mode == 1) {\n\twL = sL; wR = sR;\n} else if (mode == 2) {\n\tgi = cos(0.5 * pi * bl);\n\tgm = sin(0.5 * pi * bl);\n\twL = gi * cL + gm * sL; wR = gi * cR + gm * sR;\n} else if (mode == 3) {\n\twL = (1 - bl) * cL + bl * sL; wR = (1 - bl) * cR + bl * sR;\n} else {\n\twL = (1 - bl) * sL + bl * cL; wR = (1 - bl) * sR + bl * cR;\n}\nout3 = 0.5 * (sL + sR);\n\n// ---------------- output section ----------------\nc_t = opc(900);\ngl = pow(10, -6 * tone / 40);\ngh = pow(10, 6 * tone / 40);\ntl = st.peek(39) + c_t * (wL - st.peek(39)); st.poke(fixdenorm(tl), 39);\ntrr = st.peek(40) + c_t * (wR - st.peek(40)); st.poke(fixdenorm(trr), 40);\nl = tl * gl + (wL - tl) * gh;\nr = trr * gl + (wR - trr) * gh;\nm = 0.5 * (l + r);\ns = 0.5 * (l - r) * width;\nl = asym(m + s, 1 + 2 * drive, 0.1);\nr = asym(m - s, 1 + 2 * drive, 0.1);\nodl = l - st.peek(41) + r_dc * st.peek(42); st.poke(l, 41); st.poke(fixdenorm(odl), 42);\nodr = r - st.peek(43) + r_dc * st.peek(50); st.poke(r, 43); st.poke(fixdenorm(odr), 50);\ngw = sin(0.5 * pi * mx);\ngd = cos(0.5 * pi * mx);\nout1 = (gd * in1 + gw * odl) * go;\nout2 = (gd * in2 + gw * odr) * go;\n",
          "fontface": 0,
          "fontname": "<Monospaced>",
          "fontsize": 11,
@@ -1205,7 +1205,7 @@
      "presentation_rect": [
       0,
       0,
-      662,
+      740,
       169
      ],
      "background": 1,
@@ -3811,13 +3811,390 @@
    {
     "box": {
      "id": "obj-94",
+     "maxclass": "panel",
+     "numinlets": 1,
+     "numoutlets": 0,
+     "outlettype": [],
+     "patching_rect": [
+      1500,
+      392,
+      60,
+      40
+     ],
+     "presentation": 1,
+     "presentation_rect": [
+      662,
+      4,
+      72,
+      142
+     ],
+     "background": 1,
+     "ignoreclick": 1,
+     "bgcolor": [
+      0.1294,
+      0.102,
+      0.0784,
+      1.0
+     ],
+     "bgfillcolor_type": "color",
+     "bgfillcolor_color": [
+      0.1294,
+      0.102,
+      0.0784,
+      1.0
+     ],
+     "border": 1,
+     "bordercolor": [
+      0.3529,
+      0.2745,
+      0.1882,
+      1.0
+     ],
+     "rounded": 6
+    }
+   },
+   {
+    "box": {
+     "id": "obj-95",
      "maxclass": "comment",
      "numinlets": 1,
      "numoutlets": 0,
      "outlettype": [],
      "patching_rect": [
       1300,
-      266,
+      288,
+      150,
+      18
+     ],
+     "text": "KICK",
+     "presentation": 1,
+     "presentation_rect": [
+      668,
+      6,
+      60,
+      16
+     ],
+     "fontsize": 9,
+     "fontname": "Arial Bold",
+     "textcolor": [
+      0.8314,
+      0.6824,
+      0.3725,
+      1.0
+     ],
+     "fontface": 1
+    }
+   },
+   {
+    "box": {
+     "id": "obj-96",
+     "maxclass": "live.text",
+     "numinlets": 1,
+     "numoutlets": 2,
+     "outlettype": [
+      "",
+      ""
+     ],
+     "patching_rect": [
+      700,
+      900,
+      60,
+      40
+     ],
+     "text": "KICK",
+     "parameter_enable": 1,
+     "presentation": 1,
+     "presentation_rect": [
+      670,
+      26,
+      56,
+      54
+     ],
+     "mode": 0,
+     "texton": "KICK",
+     "fontsize": 13.0,
+     "fontname": "Arial Bold",
+     "fontface": 1,
+     "varname": "Kick",
+     "saved_attribute_attributes": {
+      "valueof": {
+       "parameter_longname": "Kick",
+       "parameter_shortname": "Kick",
+       "parameter_type": 2,
+       "parameter_enum": [
+        "off",
+        "on"
+       ],
+       "parameter_mmax": 1,
+       "parameter_initial": [
+        0
+       ],
+       "parameter_initial_enable": 1,
+       "parameter_modmode": 0
+      }
+     },
+     "bgcolor": [
+      0.2275,
+      0.1843,
+      0.1451,
+      1.0
+     ],
+     "bgoncolor": [
+      0.851,
+      0.4667,
+      0.2902,
+      1.0
+     ],
+     "activebgcolor": [
+      0.2275,
+      0.1843,
+      0.1451,
+      1.0
+     ],
+     "activebgoncolor": [
+      0.851,
+      0.4667,
+      0.2902,
+      1.0
+     ],
+     "bordercolor": [
+      0.8314,
+      0.6824,
+      0.3725,
+      1.0
+     ],
+     "textcolor": [
+      0.9137,
+      0.7882,
+      0.498,
+      1.0
+     ],
+     "textoncolor": [
+      0.9529,
+      0.9176,
+      0.851,
+      1.0
+     ],
+     "activetextcolor": [
+      0.9137,
+      0.7882,
+      0.498,
+      1.0
+     ],
+     "activetextoncolor": [
+      0.9529,
+      0.9176,
+      0.851,
+      1.0
+     ],
+     "focusbordercolor": [
+      0.8314,
+      0.6824,
+      0.3725,
+      1.0
+     ]
+    }
+   },
+   {
+    "box": {
+     "id": "obj-97",
+     "maxclass": "newobj",
+     "numinlets": 2,
+     "numoutlets": 2,
+     "outlettype": [
+      "",
+      ""
+     ],
+     "patching_rect": [
+      700,
+      950,
+      40,
+      22
+     ],
+     "text": "select 1"
+    }
+   },
+   {
+    "box": {
+     "id": "obj-98",
+     "maxclass": "newobj",
+     "numinlets": 2,
+     "numoutlets": 1,
+     "outlettype": [
+      "float"
+     ],
+     "patching_rect": [
+      700,
+      980,
+      30,
+      22
+     ],
+     "text": "f"
+    }
+   },
+   {
+    "box": {
+     "id": "obj-99",
+     "maxclass": "newobj",
+     "numinlets": 2,
+     "numoutlets": 1,
+     "outlettype": [
+      "int"
+     ],
+     "patching_rect": [
+      740,
+      980,
+      30,
+      22
+     ],
+     "text": "+ 1"
+    }
+   },
+   {
+    "box": {
+     "id": "obj-100",
+     "maxclass": "newobj",
+     "numinlets": 1,
+     "numoutlets": 1,
+     "outlettype": [
+      ""
+     ],
+     "patching_rect": [
+      700,
+      1010,
+      90,
+      22
+     ],
+     "text": "prepend kick"
+    }
+   },
+   {
+    "box": {
+     "id": "obj-101",
+     "maxclass": "live.dial",
+     "numinlets": 1,
+     "numoutlets": 2,
+     "outlettype": [
+      "",
+      "float"
+     ],
+     "patching_rect": [
+      40,
+      900,
+      44,
+      48
+     ],
+     "parameter_enable": 1,
+     "presentation": 1,
+     "presentation_rect": [
+      676,
+      88,
+      44,
+      48
+     ],
+     "saved_attribute_attributes": {
+      "valueof": {
+       "parameter_longname": "Kick Strength",
+       "parameter_shortname": "Strength",
+       "parameter_type": 0,
+       "parameter_mmin": 0.0,
+       "parameter_mmax": 100.0,
+       "parameter_initial": [
+        70.0
+       ],
+       "parameter_initial_enable": 1,
+       "parameter_unitstyle": 5,
+       "parameter_modmode": 0
+      }
+     },
+     "varname": "Kick Strength",
+     "showname": 1,
+     "shownumber": 1,
+     "fontsize": 9.0,
+     "activedialcolor": [
+      0.8314,
+      0.6824,
+      0.3725,
+      1.0
+     ],
+     "dialcolor": [
+      0.2275,
+      0.1843,
+      0.1451,
+      1.0
+     ],
+     "activeneedlecolor": [
+      0.9529,
+      0.9176,
+      0.851,
+      1.0
+     ],
+     "needlecolor": [
+      0.6157,
+      0.5451,
+      0.4627,
+      1.0
+     ],
+     "textcolor": [
+      0.851,
+      0.7804,
+      0.6824,
+      1.0
+     ],
+     "focusbordercolor": [
+      0.8314,
+      0.6824,
+      0.3725,
+      1.0
+     ]
+    }
+   },
+   {
+    "box": {
+     "id": "obj-102",
+     "maxclass": "newobj",
+     "numinlets": 2,
+     "numoutlets": 1,
+     "outlettype": [
+      ""
+     ],
+     "patching_rect": [
+      2240,
+      930,
+      50,
+      22
+     ],
+     "text": "* 0.01"
+    }
+   },
+   {
+    "box": {
+     "id": "obj-103",
+     "maxclass": "newobj",
+     "numinlets": 1,
+     "numoutlets": 1,
+     "outlettype": [
+      ""
+     ],
+     "patching_rect": [
+      2240,
+      960,
+      100,
+      22
+     ],
+     "text": "prepend kick_strength"
+    }
+   },
+   {
+    "box": {
+     "id": "obj-104",
+     "maxclass": "comment",
+     "numinlets": 1,
+     "numoutlets": 0,
+     "outlettype": [],
+     "patching_rect": [
+      1300,
+      486,
       150,
       18
      ],
@@ -3842,14 +4219,14 @@
    },
    {
     "box": {
-     "id": "obj-95",
+     "id": "obj-105",
      "maxclass": "comment",
      "numinlets": 1,
      "numoutlets": 0,
      "outlettype": [],
      "patching_rect": [
       1300,
-      288,
+      508,
       150,
       18
      ],
@@ -3873,7 +4250,7 @@
    },
    {
     "box": {
-     "id": "obj-96",
+     "id": "obj-106",
      "maxclass": "comment",
      "numinlets": 1,
      "numoutlets": 0,
@@ -3889,7 +4266,7 @@
      "presentation_rect": [
       190,
       153,
-      230,
+      308,
       14
      ],
      "fontsize": 8.0,
@@ -3904,21 +4281,21 @@
    },
    {
     "box": {
-     "id": "obj-97",
+     "id": "obj-107",
      "maxclass": "comment",
      "numinlets": 1,
      "numoutlets": 0,
      "outlettype": [],
      "patching_rect": [
       1300,
-      332,
+      552,
       150,
       18
      ],
      "text": "PRESET",
      "presentation": 1,
      "presentation_rect": [
-      426,
+      504,
       153,
       44,
       14
@@ -3936,7 +4313,7 @@
    },
    {
     "box": {
-     "id": "obj-98",
+     "id": "obj-108",
      "maxclass": "umenu",
      "numinlets": 1,
      "numoutlets": 3,
@@ -3953,7 +4330,7 @@
      ],
      "presentation": 1,
      "presentation_rect": [
-      472,
+      550,
       151,
       184,
       17
@@ -4043,7 +4420,7 @@
    },
    {
     "box": {
-     "id": "obj-99",
+     "id": "obj-109",
      "maxclass": "newobj",
      "numinlets": 2,
      "numoutlets": 11,
@@ -4071,11 +4448,12 @@
    },
    {
     "box": {
-     "id": "obj-100",
+     "id": "obj-110",
      "maxclass": "newobj",
      "numinlets": 1,
-     "numoutlets": 20,
+     "numoutlets": 21,
      "outlettype": [
+      "",
       "",
       "",
       "",
@@ -4103,12 +4481,12 @@
       900,
       22
      ],
-     "text": "route drive decay tone damping mix output boing tension dispersion resonance movement ir_level model_level blend engine_mode predelay width modulation ir"
+     "text": "route drive decay tone damping mix output boing tension dispersion resonance movement ir_level model_level blend engine_mode predelay width modulation ir kick_strength"
     }
    },
    {
     "box": {
-     "id": "obj-101",
+     "id": "obj-111",
      "maxclass": "message",
      "numinlets": 2,
      "numoutlets": 1,
@@ -4126,7 +4504,7 @@
    },
    {
     "box": {
-     "id": "obj-102",
+     "id": "obj-112",
      "maxclass": "message",
      "numinlets": 2,
      "numoutlets": 1,
@@ -4144,7 +4522,7 @@
    },
    {
     "box": {
-     "id": "obj-103",
+     "id": "obj-113",
      "maxclass": "message",
      "numinlets": 2,
      "numoutlets": 1,
@@ -4162,7 +4540,7 @@
    },
    {
     "box": {
-     "id": "obj-104",
+     "id": "obj-114",
      "maxclass": "message",
      "numinlets": 2,
      "numoutlets": 1,
@@ -4180,7 +4558,7 @@
    },
    {
     "box": {
-     "id": "obj-105",
+     "id": "obj-115",
      "maxclass": "message",
      "numinlets": 2,
      "numoutlets": 1,
@@ -4198,7 +4576,7 @@
    },
    {
     "box": {
-     "id": "obj-106",
+     "id": "obj-116",
      "maxclass": "message",
      "numinlets": 2,
      "numoutlets": 1,
@@ -4216,7 +4594,7 @@
    },
    {
     "box": {
-     "id": "obj-107",
+     "id": "obj-117",
      "maxclass": "message",
      "numinlets": 2,
      "numoutlets": 1,
@@ -4234,7 +4612,7 @@
    },
    {
     "box": {
-     "id": "obj-108",
+     "id": "obj-118",
      "maxclass": "message",
      "numinlets": 2,
      "numoutlets": 1,
@@ -4252,7 +4630,7 @@
    },
    {
     "box": {
-     "id": "obj-109",
+     "id": "obj-119",
      "maxclass": "message",
      "numinlets": 2,
      "numoutlets": 1,
@@ -4270,7 +4648,7 @@
    },
    {
     "box": {
-     "id": "obj-110",
+     "id": "obj-120",
      "maxclass": "message",
      "numinlets": 2,
      "numoutlets": 1,
@@ -4288,7 +4666,7 @@
    },
    {
     "box": {
-     "id": "obj-111",
+     "id": "obj-121",
      "maxclass": "newobj",
      "numinlets": 1,
      "numoutlets": 2,
@@ -5474,11 +5852,11 @@
    {
     "patchline": {
      "source": [
-      "obj-10",
-      1
+      "obj-96",
+      0
      ],
      "destination": [
-      "obj-96",
+      "obj-97",
       0
      ]
     }
@@ -5486,11 +5864,11 @@
    {
     "patchline": {
      "source": [
-      "obj-11",
-      2
+      "obj-97",
+      0
      ],
      "destination": [
-      "obj-96",
+      "obj-98",
       0
      ]
     }
@@ -5510,7 +5888,139 @@
    {
     "patchline": {
      "source": [
+      "obj-99",
+      0
+     ],
+     "destination": [
+      "obj-98",
+      1
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-98",
+      0
+     ],
+     "destination": [
       "obj-100",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-100",
+      0
+     ],
+     "destination": [
+      "obj-2",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-100",
+      0
+     ],
+     "destination": [
+      "obj-4",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-101",
+      0
+     ],
+     "destination": [
+      "obj-102",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-102",
+      0
+     ],
+     "destination": [
+      "obj-103",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-103",
+      0
+     ],
+     "destination": [
+      "obj-2",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-103",
+      0
+     ],
+     "destination": [
+      "obj-4",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-10",
+      1
+     ],
+     "destination": [
+      "obj-106",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-11",
+      2
+     ],
+     "destination": [
+      "obj-106",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-108",
+      0
+     ],
+     "destination": [
+      "obj-109",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-110",
       0
      ],
      "destination": [
@@ -5522,7 +6032,7 @@
    {
     "patchline": {
      "source": [
-      "obj-100",
+      "obj-110",
       1
      ],
      "destination": [
@@ -5534,7 +6044,7 @@
    {
     "patchline": {
      "source": [
-      "obj-100",
+      "obj-110",
       2
      ],
      "destination": [
@@ -5546,7 +6056,7 @@
    {
     "patchline": {
      "source": [
-      "obj-100",
+      "obj-110",
       3
      ],
      "destination": [
@@ -5558,7 +6068,7 @@
    {
     "patchline": {
      "source": [
-      "obj-100",
+      "obj-110",
       4
      ],
      "destination": [
@@ -5570,7 +6080,7 @@
    {
     "patchline": {
      "source": [
-      "obj-100",
+      "obj-110",
       5
      ],
      "destination": [
@@ -5582,7 +6092,7 @@
    {
     "patchline": {
      "source": [
-      "obj-100",
+      "obj-110",
       6
      ],
      "destination": [
@@ -5594,7 +6104,7 @@
    {
     "patchline": {
      "source": [
-      "obj-100",
+      "obj-110",
       7
      ],
      "destination": [
@@ -5606,7 +6116,7 @@
    {
     "patchline": {
      "source": [
-      "obj-100",
+      "obj-110",
       8
      ],
      "destination": [
@@ -5618,7 +6128,7 @@
    {
     "patchline": {
      "source": [
-      "obj-100",
+      "obj-110",
       9
      ],
      "destination": [
@@ -5630,7 +6140,7 @@
    {
     "patchline": {
      "source": [
-      "obj-100",
+      "obj-110",
       10
      ],
      "destination": [
@@ -5642,7 +6152,7 @@
    {
     "patchline": {
      "source": [
-      "obj-100",
+      "obj-110",
       11
      ],
      "destination": [
@@ -5654,7 +6164,7 @@
    {
     "patchline": {
      "source": [
-      "obj-100",
+      "obj-110",
       12
      ],
      "destination": [
@@ -5666,7 +6176,7 @@
    {
     "patchline": {
      "source": [
-      "obj-100",
+      "obj-110",
       13
      ],
      "destination": [
@@ -5678,7 +6188,7 @@
    {
     "patchline": {
      "source": [
-      "obj-100",
+      "obj-110",
       14
      ],
      "destination": [
@@ -5690,7 +6200,7 @@
    {
     "patchline": {
      "source": [
-      "obj-100",
+      "obj-110",
       15
      ],
      "destination": [
@@ -5702,7 +6212,7 @@
    {
     "patchline": {
      "source": [
-      "obj-100",
+      "obj-110",
       16
      ],
      "destination": [
@@ -5714,7 +6224,7 @@
    {
     "patchline": {
      "source": [
-      "obj-100",
+      "obj-110",
       17
      ],
      "destination": [
@@ -5726,7 +6236,7 @@
    {
     "patchline": {
      "source": [
-      "obj-100",
+      "obj-110",
       18
      ],
      "destination": [
@@ -5738,8 +6248,8 @@
    {
     "patchline": {
      "source": [
-      "obj-99",
-      0
+      "obj-110",
+      19
      ],
      "destination": [
       "obj-101",
@@ -5750,11 +6260,11 @@
    {
     "patchline": {
      "source": [
-      "obj-101",
+      "obj-109",
       0
      ],
      "destination": [
-      "obj-100",
+      "obj-111",
       0
      ]
     }
@@ -5762,11 +6272,23 @@
    {
     "patchline": {
      "source": [
-      "obj-99",
+      "obj-111",
+      0
+     ],
+     "destination": [
+      "obj-110",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-109",
       1
      ],
      "destination": [
-      "obj-102",
+      "obj-112",
       0
      ]
     }
@@ -5774,11 +6296,11 @@
    {
     "patchline": {
      "source": [
-      "obj-102",
+      "obj-112",
       0
      ],
      "destination": [
-      "obj-100",
+      "obj-110",
       0
      ]
     }
@@ -5786,11 +6308,11 @@
    {
     "patchline": {
      "source": [
-      "obj-99",
+      "obj-109",
       2
      ],
      "destination": [
-      "obj-103",
+      "obj-113",
       0
      ]
     }
@@ -5798,11 +6320,11 @@
    {
     "patchline": {
      "source": [
-      "obj-103",
+      "obj-113",
       0
      ],
      "destination": [
-      "obj-100",
+      "obj-110",
       0
      ]
     }
@@ -5810,11 +6332,11 @@
    {
     "patchline": {
      "source": [
-      "obj-99",
+      "obj-109",
       3
      ],
      "destination": [
-      "obj-104",
+      "obj-114",
       0
      ]
     }
@@ -5822,11 +6344,11 @@
    {
     "patchline": {
      "source": [
-      "obj-104",
+      "obj-114",
       0
      ],
      "destination": [
-      "obj-100",
+      "obj-110",
       0
      ]
     }
@@ -5834,11 +6356,11 @@
    {
     "patchline": {
      "source": [
-      "obj-99",
+      "obj-109",
       4
      ],
      "destination": [
-      "obj-105",
+      "obj-115",
       0
      ]
     }
@@ -5846,11 +6368,11 @@
    {
     "patchline": {
      "source": [
-      "obj-105",
+      "obj-115",
       0
      ],
      "destination": [
-      "obj-100",
+      "obj-110",
       0
      ]
     }
@@ -5858,11 +6380,11 @@
    {
     "patchline": {
      "source": [
-      "obj-99",
+      "obj-109",
       5
      ],
      "destination": [
-      "obj-106",
+      "obj-116",
       0
      ]
     }
@@ -5870,11 +6392,11 @@
    {
     "patchline": {
      "source": [
-      "obj-106",
+      "obj-116",
       0
      ],
      "destination": [
-      "obj-100",
+      "obj-110",
       0
      ]
     }
@@ -5882,11 +6404,11 @@
    {
     "patchline": {
      "source": [
-      "obj-99",
+      "obj-109",
       6
      ],
      "destination": [
-      "obj-107",
+      "obj-117",
       0
      ]
     }
@@ -5894,11 +6416,11 @@
    {
     "patchline": {
      "source": [
-      "obj-107",
+      "obj-117",
       0
      ],
      "destination": [
-      "obj-100",
+      "obj-110",
       0
      ]
     }
@@ -5906,11 +6428,11 @@
    {
     "patchline": {
      "source": [
-      "obj-99",
+      "obj-109",
       7
      ],
      "destination": [
-      "obj-108",
+      "obj-118",
       0
      ]
     }
@@ -5918,11 +6440,11 @@
    {
     "patchline": {
      "source": [
-      "obj-108",
+      "obj-118",
       0
      ],
      "destination": [
-      "obj-100",
+      "obj-110",
       0
      ]
     }
@@ -5930,11 +6452,11 @@
    {
     "patchline": {
      "source": [
-      "obj-99",
+      "obj-109",
       8
      ],
      "destination": [
-      "obj-109",
+      "obj-119",
       0
      ]
     }
@@ -5942,11 +6464,11 @@
    {
     "patchline": {
      "source": [
-      "obj-109",
+      "obj-119",
       0
      ],
      "destination": [
-      "obj-100",
+      "obj-110",
       0
      ]
     }
@@ -5954,11 +6476,11 @@
    {
     "patchline": {
      "source": [
-      "obj-99",
+      "obj-109",
       9
      ],
      "destination": [
-      "obj-110",
+      "obj-120",
       0
      ]
     }
@@ -5966,11 +6488,11 @@
    {
     "patchline": {
      "source": [
-      "obj-110",
+      "obj-120",
       0
      ],
      "destination": [
-      "obj-100",
+      "obj-110",
       0
      ]
     }
@@ -5982,7 +6504,7 @@
       0
      ],
      "destination": [
-      "obj-111",
+      "obj-121",
       0
      ]
     }
@@ -5990,7 +6512,7 @@
    {
     "patchline": {
      "source": [
-      "obj-111",
+      "obj-121",
       0
      ],
      "destination": [
@@ -6160,6 +6682,16 @@
     "IR",
     0
    ],
+   "obj-96": [
+    "Kick",
+    "Kick",
+    0
+   ],
+   "obj-101": [
+    "Kick Strength",
+    "Strength",
+    0
+   ],
    "parameterbanks": {
     "0": {
      "index": 0,
@@ -6210,6 +6742,20 @@
       "Pre-delay",
       "Width",
       "Modulation",
+      "-",
+      "-",
+      "-",
+      "-",
+      "-"
+     ]
+    },
+    "4": {
+     "index": 4,
+     "name": "More",
+     "parameters": [
+      "Kick",
+      "Kick Strength",
+      "-",
       "-",
       "-",
       "-",

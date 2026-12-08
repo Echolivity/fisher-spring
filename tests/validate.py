@@ -381,8 +381,10 @@ def every_control_audible():
             ya, _ = wet(sr, {**c, "engine_mode": 0}, "SYN_LongTank2S_A", x=x)
             yb, _ = wet(sr, {**c, "engine_mode": 1}, "SYN_LongTank2S_A", x=x)
         else:
-            ya, _ = wet(sr, {**c, k: lo}, "SYN_LongTank2S_A", x=x)
-            yb, _ = wet(sr, {**c, k: hi}, "SYN_LongTank2S_A", x=x)
+            # Kick Strength only acts when KICK is pressed: press it once (block 10)
+            au = (lambda i, e: e.kick() if i == 10 else None) if k == "kick_strength" else None
+            ya, _ = wet(sr, {**c, k: lo}, "SYN_LongTank2S_A", x=x, automation=au)
+            yb, _ = wet(sr, {**c, k: hi}, "SYN_LongTank2S_A", x=x, automation=au)
         diff = db(rms(ya - yb) / max(rms(ya), rms(yb)))
         ev[k] = round(diff, 1)
         ok &= diff > -25.0
@@ -423,6 +425,81 @@ def preset_library():
     mind = min(float(np.mean(np.abs(F[i] - F[j]))) for i in range(len(F)) for j in range(i + 1, len(F)))
     ok &= mind > 0.05
     return ok, {"presets": ev, "min_pairwise_spectral_distance": round(mind, 3)}
+
+
+# Band energy profile (dB re total, 4 s from the hit) of two recordings of a real spring tank
+# being hit, averaged (supplied by the owner, 9 Dec 2026; the audio is not in the repo).
+# Bands: 20-60, 60-120, 120-250, 250-500, 500-1k, 1-2k, 2-4k, 4-8k Hz.
+KICK_REF_BANDS = [(20, 60), (60, 120), (120, 250), (250, 500), (500, 1000), (1000, 2000), (2000, 4000), (4000, 8000)]
+KICK_REF_DB = [-20.5, -16.7, -6.0, -8.6, -3.1, -11.2, -19.9, -28.3]
+
+
+def _kick_render(sr, params, ir_name="SYN_K10Spec_2S", seconds=4.0, strength=None, at=None):
+    ir = isr = None
+    if ir_name:
+        ir, isr = load_ir(ir_name)
+    d = Echolivity(sr, {"mix": 1.0, **params}, ir=ir, ir_sr=isr)
+    blk = 0 if at is None else int(at * sr) // BLOCK
+    y = d.process(np.zeros(int(seconds * sr)),
+                  automation=None if at is False else (lambda i, e: e.kick(strength) if i == blk else None))
+    return y
+
+
+def _band_profile(y, sr):
+    Y = np.abs(np.fft.rfft(y)) ** 2
+    f = np.fft.rfftfreq(len(y), 1 / sr)
+    tot = Y.sum()
+    return [10 * math.log10(Y[(f >= a) & (f < b)].sum() / tot + 1e-12) for a, b in KICK_REF_BANDS]
+
+
+@check
+def spring_kick():
+    """KICK button: hits the tank through the active engine(s). Silent unless pressed, bounded,
+    scaled by Kick Strength, shaped by the other controls, deterministic, SR-independent,
+    and voiced like recordings of real spring-tank hits."""
+    sr = 48000
+    ev = {}
+    ok = True
+    # silent without a press
+    y0 = _kick_render(sr, {"engine_mode": 2}, at=False)
+    ev["no_press_peak"] = float(np.max(np.abs(y0)))
+    ok &= ev["no_press_peak"] == 0.0
+    # every mode: finite, audible, below 0 dBFS at full strength, decays away
+    ev["modes"] = {}
+    for m, name in enumerate(["IR", "Model", "Parallel", "IR>Model", "Model>IR"]):
+        y = _kick_render(sr, {"engine_mode": m, "kick_strength": 1.0}, seconds=8.0)[:, 0]
+        pk, r1 = db(np.max(np.abs(y))), db(rms(y[: sr]))
+        tail = db(rms(y[-sr // 2:]))
+        ev["modes"][name] = {"peak_dbfs": round(pk, 1), "rms_1s_db": round(r1, 1), "tail_db": round(tail, 1)}
+        ok &= bool(np.all(np.isfinite(y))) and -12 < pk < 0 and r1 > -40 and tail < r1 - 60
+    # Kick Strength scales the hit
+    lv = [db(rms(_kick_render(sr, {"engine_mode": 2, "kick_strength": s})[:sr, 0])) for s in (0.25, 0.5, 1.0)]
+    ev["strength_rms_db"] = [round(v, 1) for v in lv]
+    ok &= lv[0] < lv[1] - 3 and lv[1] < lv[2] - 3
+    # the other controls shape it: Decay (energy after 1 s), Tone (spectral centroid)
+    short = _kick_render(sr, {"engine_mode": 1, "decay": 1.0})[:, 0]
+    long_ = _kick_render(sr, {"engine_mode": 1, "decay": 6.0})[:, 0]
+    ev["decay_1s_vs_6s_late_db"] = round(db(rms(long_[sr:3 * sr])) - db(rms(short[sr:3 * sr])), 1)
+    dark = _kick_render(sr, {"engine_mode": 2, "tone": -1.0})[:, 0]
+    bright = _kick_render(sr, {"engine_mode": 2, "tone": 1.0})[:, 0]
+    ev["tone_centroid_hz"] = [round(centroid(dark, sr)), round(centroid(bright, sr))]
+    ok &= ev["decay_1s_vs_6s_late_db"] > 10 and ev["tone_centroid_hz"][1] > 1.2 * ev["tone_centroid_hz"][0]
+    # deterministic
+    a = _kick_render(sr, {"engine_mode": 2}); b = _kick_render(sr, {"engine_mode": 2})
+    ev["deterministic"] = bool(np.array_equal(a, b))
+    ok &= ev["deterministic"]
+    # sample-rate independence (spectral centroid within 15 %)
+    cs = {r: centroid(_kick_render(r, {"engine_mode": 2})[:, 0], r) for r in SRS}
+    ev["centroid_by_sr_hz"] = {r: round(c) for r, c in cs.items()}
+    ok &= max(cs.values()) / min(cs.values()) < 1.15
+    # voiced like real spring-tank hits (band profile, Parallel, Decay 4 s)
+    prof = _band_profile(_kick_render(sr, {"engine_mode": 2, "decay": 4.0})[:, 0], sr)
+    dev = [p - r for p, r in zip(prof, KICK_REF_DB)]
+    ev["profile_db"] = [round(v, 1) for v in prof]
+    ev["profile_rms_deviation_db"] = round(float(np.sqrt(np.mean(np.square(dev)))), 1)
+    ev["profile_max_deviation_db"] = round(float(np.max(np.abs(dev))), 1)
+    ok &= ev["profile_max_deviation_db"] < 8.0
+    return bool(ok), ev
 
 
 @check

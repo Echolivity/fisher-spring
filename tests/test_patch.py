@@ -97,7 +97,8 @@ def test_dials_reach_dsp_in_dsp_units():
             "drive": "Drive", "decay": "Decay", "tone": "Tone", "damping": "Damping", "mix": "Mix", "output": "Output",
             "boing": "Boing", "tension": "Tension", "dispersion": "Dispersion", "resonance": "Resonance",
             "movement": "Movement", "ir_level": "IR Level", "model_level": "Model Level", "blend": "Hybrid Blend",
-            "predelay": "Pre-delay", "width": "Width", "modulation": "Modulation"}.get(k))
+            "predelay": "Pre-delay", "width": "Width", "modulation": "Modulation",
+            "kick_strength": "Kick Strength"}.get(k))
         factor = 1.0
         targets = [BOXES[l["destination"][0]] for l in outgoing(b["id"])]
         if len(targets) == 1 and targets[0].get("text") == "* 0.01":
@@ -128,3 +129,18 @@ def test_preset_menu_entries_match_selector():
     sel = [b for b in BOXES.values() if b.get("text", "").startswith("sel ")][0]
     picks = [int(t) for t in sel["text"].split()[1:]]
     assert picks == list(range(1, n_entries)), (n_entries, picks)   # entry 0 is the header
+
+
+def test_kick_button_reaches_both_gens():
+    """KICK: live.text button -> select 1 -> counter (f / + 1) -> prepend kick -> FRONT and BACK."""
+    btn = [b for b in BOXES.values() if b["maxclass"] == "live.text" and b.get("varname") == "Kick"]
+    assert len(btn) == 1 and btn[0]["mode"] == 0
+    sel = [BOXES[l["destination"][0]] for l in outgoing(btn[0]["id"])]
+    assert [b.get("text") for b in sel] == ["select 1"]
+    cnt = [BOXES[l["destination"][0]] for l in outgoing(sel[0]["id"]) if l["source"][1] == 0]
+    assert [b.get("text") for b in cnt] == ["f"]
+    after = {BOXES[l["destination"][0]].get("text") for l in outgoing(cnt[0]["id"])}
+    assert {"+ 1", "prepend kick"} <= after
+    pre = [b for b in BOXES.values() if b.get("text") == "prepend kick"][0]
+    gens = {BOXES[l["destination"][0]].get("varname") for l in outgoing(pre["id"])}
+    assert gens == {"ech_front", "ech_back"}

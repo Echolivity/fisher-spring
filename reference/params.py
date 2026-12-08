@@ -20,6 +20,7 @@ PARAMS = {
     "dispersion":  (0.0, 1.0, 0.55, "",   "Spring", "Strength of the dispersive chirp (64 stretched allpasses, coefficient -0.45 to -0.80)."),
     "resonance":   (0.0, 1.0, 0.35, "",   "Spring", "Emphasis of the dominant spring mode: everything else decays up to 3x faster than the mode."),
     "movement":    (0.0, 1.0, 0.3,  "",   "Spring", "Mechanical instability: random drift of length and stiffness plus occasional jolts."),
+    "kick_strength": (0.0, 1.0, 0.7, "", "Spring", "How hard the KICK button hits the tank: from a tap to a full drop. The hit rings through the active engine(s), so every other control shapes it."),
     # --- Hybrid ----------------------------------------------------------
     "engine_mode": (0, 4, 2, "enum", "Hybrid", "0 IR, 1 Model, 2 Parallel, 3 IR>Model, 4 Model>IR."),
     "ir_level":    (-24.0, 6.0, 0.0, "dB", "Hybrid", "Convolution engine level."),

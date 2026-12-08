@@ -34,11 +34,24 @@ Param drive(0.25, min=0, max=1);
 Param drywet(0.35, min=0, max=1);   // Live parameter 'Mix' (gen~ reserves the name mix)
 Param output(0, min=-24, max=6);
 Param have_ir(0, min=0, max=1);            // set by ir_loader.js
+Param kick(0, min=0, max=1000000000);      // KICK button counter (see FRONT)
+Param kick_strength(0.7, min=0, max=1);
 
 Delay sp0(12000);
 Delay sp1(12000);
 Data ap(256, 2);          // 64 stages x Kmax 4, per spring
 Data st(64);              // misc state, see indices below
+// spring kick (reference kick_gen): samples since kick, strength, thump phase, LCG B, splash filters
+History kprev(0);
+History kn(1000000000);
+History ka(0);
+History kph(0);
+History krb(67890);
+History ksh(0);
+History kb1(0);
+History kb2(0);
+History kb3(0);
+History ksl(0);
 
 // state indices
 // 0,1 delay smooth  2 g smooth  3 hp  4 lp  5 envf  6 envs  7 swx  8 swv  9 slap
@@ -48,6 +61,7 @@ Data st(64);              // misc state, see indices below
 
 // gen~ scoping: declare variables used inside loops/ifs at the top level
 i = 0; idx = 0; wd0 = 0; wa = 0; wd1 = 0; wb = 0; gi = 0; gm = 0;
+kt = 0; kf = 0; ksn = 0; kth = 0; kenv = 0; khit = 0; knz = 0; knb = 0; kcl = 0;
 
 mode = floor(engine_mode + 0.5);
 serial = mode >= 3 ? 1 : 0;
@@ -102,6 +116,33 @@ lpst = st.peek(4) + opc(59) * ((s_in - hpst) - st.peek(4));
 st.poke(fixdenorm(lpst), 4);
 xin = (s_in - hpst) - lpst;
 
+// spring kick: mechanical part (thump into the loops, sway kick, clatter, splash)
+if (kick != kprev) {
+	kprev = kick;
+	kn = 0;
+	ka = kick_strength;
+	kph = 0;
+}
+krb = krb * 1664525 + 1013904223;
+krb = krb - 4294967296 * floor(krb / 4294967296);
+knb = (krb / 2147483648 - 1) * sqrt(samplerate / 48000);
+kcl = 1 - exp(-twopi * min(1500, 0.45 * samplerate) / samplerate);
+if (kn < 3 * samplerate) {
+	kt = kn / samplerate;
+	kb1 = kb1 + (1 - exp(-twopi * 220 / samplerate)) * (knb - kb1);
+	kb2 = kb2 + kcl * ((knb - kb1) - kb2);
+	kb3 = kb3 + kcl * (kb2 - kb3);
+	kf = 50 + 140 * exp(-kt / 0.07);
+	ksn = sin(kph);
+	kph = kph + twopi * kf / samplerate;
+	kph = kph > twopi ? kph - twopi : kph;
+	kth = ka * 0.6 * (2.6 * exp(-kt / 0.04) * kb3 + 0.33 * exp(-kt / 0.11) * ksn);
+	kenv = ka * exp(-kt / 0.6);
+	khit = kn == 0 ? ka : 0;
+	knz = knb;
+	kn = kn + 1;
+}
+
 // transient detector -> slap / sway
 ax = abs(s_in);
 envf = st.peek(5) + opc(1 / (twopi * 0.001)) * (ax - st.peek(5));
@@ -113,13 +154,15 @@ hit = min(tr * 8, 1);
 if ((noise() + 1) * 0.5 < movement * 0.4 / samplerate) {
 	hit = max(hit, 0.3 + 0.2 * (noise() + 1));
 }
+hit = max(hit, khit);
+bk = max(boing, kenv);
 slap = max(st.peek(9) * exp(-1 / (0.12 * samplerate)), hit);
 st.poke(fixdenorm(slap), 9);
 w_sw = twopi * 6 / samplerate;
 r_sw = exp(-1 / (0.4 * samplerate));
 sx = st.peek(7);
 sv = st.peek(8);
-nx = r_sw * (cos(w_sw) * sx - sin(w_sw) * sv) + hit * 0.02;
+nx = r_sw * (cos(w_sw) * sx - sin(w_sw) * sv) + hit * 0.02 + khit * 0.06;
 nv = r_sw * (sin(w_sw) * sx + cos(w_sw) * sv);
 st.poke(fixdenorm(nx), 7);
 st.poke(fixdenorm(nv), 8);
@@ -138,6 +181,11 @@ st.poke(fixdenorm(sp_h), 21);
 sp_l = st.peek(22) + opc(6000) * ((nz - sp_h) - st.peek(22));
 st.poke(fixdenorm(sp_l), 22);
 splash = sp_l * boing * slap * envs * 1.5;
+kh1 = ksh + opc(2500) * (knz - ksh);
+ksh = fixdenorm(kh1);
+kl1 = ksl + opc(6000) * ((knz - kh1) - ksl);
+ksl = fixdenorm(kl1);
+splash = splash + kl1 * kenv * kenv * 0.15;
 
 c_wob = opc(0.7);
 w0a = st.peek(10) + c_wob * (noise() - st.peek(10));
@@ -149,8 +197,8 @@ w1b = st.peek(13) + c_wob * (w1a - st.peek(13));
 st.poke(fixdenorm(w0b), 12);
 st.poke(fixdenorm(w1b), 13);
 
-mod0 = 1 + 0.006 * movement * w0b * 40 + 0.004 * modulation * sin(lfo) + 0.03 * boing * sway;
-mod1 = 1 + 0.006 * movement * w1b * 40 + 0.004 * modulation * sin(lfo + 0.5 * pi) - 0.024 * boing * sway;
+mod0 = 1 + 0.006 * movement * w0b * 40 + 0.004 * modulation * sin(lfo) + 0.03 * bk * sway;
+mod1 = 1 + 0.006 * movement * w1b * 40 + 0.004 * modulation * sin(lfo + 0.5 * pi) - 0.024 * bk * sway;
 dt0 = clamp(loop_s * samplerate * mod0 - ap_dc, 8, 11990);
 dt1 = clamp(loop_s * ratio * samplerate * mod1 - ap_dc, 8, 11990);
 init = st.peek(44);
@@ -178,10 +226,10 @@ c1 = -sth * y0 + cth * y1;
 
 a_mod = max(a0 * (1 + 0.04 * movement * w0b * 40), -0.9);
 api = st.peek(27);
-thr = max(1 - 0.7 * boing * slap, 0.25);
+thr = max(1 - 0.7 * max(boing * slap, 0.6 * kenv), 0.25);
 
-v0 = xin + g * c0 + splash;
-v1 = xin + g * c1 + splash;
+v0 = xin + g * c0 + splash + kth;
+v1 = xin + g * c1 + splash - kth * 0.8;
 for (i = 0; i < 64; i += 1) {
 	idx = i * 4 + api;
 	wd0 = ap.peek(idx, 0);

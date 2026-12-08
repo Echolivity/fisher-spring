@@ -20,7 +20,7 @@ A characterful spring processor built around two complementary engines: zero-lat
 </div>
 
 <blockquote>
-<strong>Current status:</strong> The device has been opened and tested by its owner in Ableton Live 12 (28 November 2026). Core playback, all five engine modes, preset loading, live IR changes and CPU behaviour were checked. The full QA protocol is not yet complete, and musical listening validation is still outstanding.
+<strong>Current status:</strong> The device has been opened and tested by its owner in Ableton Live 12 (28 November 2026). On 4 December 2026 it was checked against the reference engine inside Live 12 / Max 9: it compiles cleanly, the bundled IRs load, a missing third-party IR falls back to Synthetic K-10 Spec, and every factory preset (except the two Model&gt;IR presets, excluded by design) matches the reference at 44.1, 48, 88.2 and 96 kHz, including a live sample-rate change. See <a href="reports/LIVE_QA.md">reports/LIVE_QA.md</a>. CPU, automation, preset recall, latency, the long run and portability (QA steps 5–11) are still open, and so is musical listening validation.
 </blockquote>
 
 **Requirements:** Ableton Live 12 Suite, or Live 12 Standard with the Max for Live add-on. The device uses Max 9.

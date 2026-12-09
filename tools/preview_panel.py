@@ -66,4 +66,4 @@ for b in sorted((b["box"] for b in P["boxes"] if b["box"].get("presentation")),
     elif mc == "live.drop":
         ax.add_patch(Rectangle((x, y), w, h, fc=col(b.get("bgcolor")), ec=col(b.get("bordercolor")), lw=0.8, ls=(0, (3, 2))))
         ax.text(x + w / 2, y + h / 2, b.get("legend", ""), color=col(b.get("textcolor")), ha="center", va="center", fontsize=8 * S * 0.68, **FONT)
-fig.savefig(sys.argv[1] if len(sys.argv) > 1 else "panel_preview.png", facecolor=col([0.086, 0.075, 0.059]))
+fig.savefig(sys.argv[1] if len(sys.argv) > 1 else "panel_preview.png", facecolor=col([0.094, 0.102, 0.114]))

@@ -35,6 +35,11 @@ for b in sorted((b["box"] for b in P["boxes"] if b["box"].get("presentation")),
     elif mc == "comment":
         ax.text(x + 1, y + h / 2, b.get("text", ""), color=col(b.get("textcolor")), va="center", ha="left",
                 fontsize=b.get("fontsize", 10) * S * 0.72, fontweight="bold" if b.get("fontface") == 1 else "normal", **FONT)
+    elif mc == "live.text":                    # button / toggle: face, border, label
+        ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=3",
+                                    fc=col(b.get("bgcolor")), ec=col(b.get("bordercolor")), lw=1.2))
+        ax.text(x + w / 2, y + h / 2, b.get("text", ""), color=col(b.get("textcolor")), va="center", ha="center",
+                fontsize=b.get("fontsize", 10) * S * 0.72, fontweight="bold", **FONT)
     elif mc == "live.dial":
         v = b["saved_attribute_attributes"]["valueof"]
         lo, hi, x0 = v["parameter_mmin"], v["parameter_mmax"], v["parameter_initial"][0]

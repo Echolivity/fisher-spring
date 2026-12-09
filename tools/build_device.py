@@ -80,15 +80,17 @@ LOADER = {"decay", "damping"}
 
 
 # ---- look ---------------------------------------------------------------------------
-# Palette from assets/fisher-spring-banner.svg / signal-flow.svg (walnut, brass, valve orange)
+# Graphite palette (Twin Phasor family; chosen 9 Dec 2026, option B): dark graphite surfaces,
+# neutral text, one accent colour per section. KICK is red.
 def rgba(h, a=1.0):
     h = h.lstrip("#")
     return [round(int(h[i:i + 2], 16) / 255, 4) for i in (0, 2, 4)] + [a]
 
 
-C = {"bg": "#16130f", "panel": "#211a14", "border": "#5a4630", "brass": "#d4ae5f", "brass_hi": "#e9c97f",
-     "orange": "#d9774a", "text": "#d9c7ae", "muted": "#9d8b76", "track": "#3a2f25", "cream": "#f3ead9",
-     "field": "#100d0a"}
+C = {"bg": "#181a1d", "panel": "#212428", "border": "#34383e", "field": "#121316", "field_border": "#3c4046",
+     "track": "#3a3e44", "text": "#c8cdd4", "muted": "#828891", "needle": "#ebeef2", "title": "#dfe3e8",
+     "CORE": "#f0aa46", "SPRING": "#5aaae6", "HYBRID": "#96c878", "ADVANCED": "#be96e6", "KICK": "#eb5546",
+     "kick_bg": "#3c1e1c"}
 
 # Unitless 0..1 / -1..1 / 0..2 controls are shown in percent: the dial runs x100 and a
 # [* 0.01] box scales it back before gen~, so the DSP ranges are unchanged.
@@ -112,19 +114,19 @@ def dial_range(k):
     return lo * f, hi * f, dflt * f
 
 
-def dial(k, prect):
+def dial(k, prect, acc="CORE"):
     lo, hi, dflt = dial_range(k)
     va = {"parameter_longname": LABEL[k], "parameter_shortname": SHORT.get(k, LABEL[k]),
           "parameter_type": 0, "parameter_mmin": lo, "parameter_mmax": hi,
           "parameter_initial": [dflt], "parameter_initial_enable": 1, **unit(k)}
     if k in ("decay", "predelay"):
         va["parameter_exponent"] = 2.0
-    acc = C["brass"]
+    acc = C[acc]
     return box(None, (40 + 60 * len(boxes) % 1200, 900, 44, 48), maxclass="live.dial", ins=1, outs=2,
                outlettype=["", "float"], parameter_enable=1, presentation=1,
                presentation_rect=list(prect), saved_attribute_attributes={"valueof": va},
                varname=LABEL[k], showname=1, shownumber=1, fontsize=9.0,
-               activedialcolor=rgba(acc), dialcolor=rgba(C["track"]), activeneedlecolor=rgba(C["cream"]),
+               activedialcolor=rgba(acc), dialcolor=rgba(C["track"]), activeneedlecolor=rgba(C["needle"]),
                needlecolor=rgba(C["muted"]), textcolor=rgba(C["text"]), focusbordercolor=rgba(acc))
 
 
@@ -142,9 +144,9 @@ def panel(prect, fill="panel", border="border", rounded=6):
                border=1 if border else 0, bordercolor=rgba(C[border or fill]), rounded=rounded)
 
 
-def menu_style(acc="brass"):
+def menu_style(acc="CORE"):
     return dict(bgcolor=rgba(C["field"]), activebgcolor=rgba(C["field"]), textcolor=rgba(C["text"]),
-                tricolor=rgba(C[acc]), bordercolor=rgba(C["border"]), focusbordercolor=rgba(C[acc]),
+                tricolor=rgba(C[acc]), bordercolor=rgba(C["field_border"]), focusbordercolor=rgba(C[acc]),
                 fontsize=9.0)
 
 
@@ -283,14 +285,14 @@ def build():
     for n, (title, keys) in enumerate(secs):
         x = SX + n * (SW + GAP)
         panel([x, SY, SW, SH])
-        comment(title, (x + 6, SY + 2, SW - 12, 16), size=9, bold=True,
-                color="brass")
+        panel([x + 6, SY + 1, SW - 12, 1.5], fill=title, border=None, rounded=0)   # accent rule
+        comment(title, (x + 6, SY + 2, SW - 12, 16), size=9, bold=True, color=title)
         if title in ("HYBRID", "ADVANCED"):
             slots = [(ROW[1], c) for c in COLS]          # dials on the lower row; menus above
         else:
             slots = [(r, c) for r in ROW for c in COLS]
         for k, (ry, cx) in zip(keys, slots):
-            d = dial(k, (x + cx, SY + ry, 44, 48))
+            d = dial(k, (x + cx, SY + ry, 44, 48), acc=title)
             dial_ids[k] = d
             wire(k, d)
         if title == "HYBRID":
@@ -303,7 +305,7 @@ def build():
                            "parameter_type": 2, "parameter_enum": ENGINE_MODES,
                            "parameter_mmax": len(ENGINE_MODES) - 1,
                            "parameter_initial": [PARAMS["engine_mode"][2]], "parameter_initial_enable": 1}},
-                       **menu_style())
+                       **menu_style("HYBRID"))
             dial_ids["engine_mode"] = mode
             pre = box("prepend engine_mode", (300, 930, 120, 22))
             line(mode, 0, pre, 0); line(pre, 0, front, 0); line(pre, 0, back, 0)
@@ -316,7 +318,7 @@ def build():
                              "parameter_longname": "IR", "parameter_shortname": "IR", "parameter_type": 2,
                              "parameter_enum": [IR_NAMES.get(i, i) for i in lib] + ["User IR"], "parameter_mmax": len(lib),
                              "parameter_initial": [0], "parameter_initial_enable": 1}},
-                         **menu_style())
+                         **menu_style("ADVANCED"))
             dial_ids["ir"] = irmenu
             pre_lib = box("prepend lib", (500, 930, 80, 22))
             line(irmenu, 0, pre_lib, 0); line(pre_lib, 0, ui, 0)
@@ -324,15 +326,16 @@ def build():
             drop = box(None, (650, 900, 140, 20), maxclass="live.drop", ins=1, outs=2,
                        outlettype=["", ""], presentation=1, presentation_rect=[x + 7, SY + 54, SW - 14, 22],
                        parameter_enable=0, legend="Drop your own IR (WAV)", fontsize=8.0,
-                       bgcolor=rgba(C["field"]), bordercolor=rgba(C["border"]), textcolor=rgba(C["muted"]),
-                       focusbordercolor=rgba(C["brass"]))
+                       bgcolor=rgba(C["field"]), bordercolor=rgba(C["field_border"]), textcolor=rgba(C["muted"]),
+                       focusbordercolor=rgba(C["ADVANCED"]))
             line(drop, 0, pre_user, 0); line(pre_user, 0, ui, 0)
 
     # KICK: hit the tank. The button (MIDI-mappable, automatable) advances a counter;
     # gen~ fires on every change (device/gen/ech_front.genexpr, ech_back.genexpr).
     kx = SX + 4 * (SW + GAP)
     panel([kx, SY, KW, SH])
-    comment("KICK", (kx + 6, SY + 2, KW - 12, 16), size=9, bold=True, color="brass")
+    panel([kx + 6, SY + 1, KW - 12, 1.5], fill="KICK", border=None, rounded=0)
+    comment("KICK", (kx + 6, SY + 2, KW - 12, 16), size=9, bold=True, color="KICK")
     kbtn = box("KICK", (700, 900, 60, 40), maxclass="live.text", ins=1, outs=2, outlettype=["", ""],
                parameter_enable=1, presentation=1, presentation_rect=[kx + 8, SY + 22, KW - 16, 54],
                mode=0, texton="KICK", fontsize=13.0, fontname="Arial Bold", fontface=1,
@@ -341,23 +344,23 @@ def build():
                    "parameter_longname": "Kick", "parameter_shortname": "Kick", "parameter_type": 2,
                    "parameter_enum": ["off", "on"], "parameter_mmax": 1,
                    "parameter_initial": [0], "parameter_initial_enable": 1}},
-               bgcolor=rgba(C["track"]), bgoncolor=rgba(C["orange"]), activebgcolor=rgba(C["track"]),
-               activebgoncolor=rgba(C["orange"]), bordercolor=rgba(C["brass"]),
-               textcolor=rgba(C["brass_hi"]), textoncolor=rgba(C["cream"]), activetextcolor=rgba(C["brass_hi"]),
-               activetextoncolor=rgba(C["cream"]), focusbordercolor=rgba(C["brass"]))
+               bgcolor=rgba(C["kick_bg"]), bgoncolor=rgba(C["KICK"]), activebgcolor=rgba(C["kick_bg"]),
+               activebgoncolor=rgba(C["KICK"]), bordercolor=rgba(C["KICK"]),
+               textcolor=rgba(C["KICK"]), textoncolor=rgba(C["needle"]), activetextcolor=rgba(C["KICK"]),
+               activetextoncolor=rgba(C["needle"]), focusbordercolor=rgba(C["KICK"]))
     ksel = box("select 1", (700, 950, 40, 22), ins=2, outs=2)
     kcnt = box("f", (700, 980, 30, 22), ins=2, outs=1, outlettype=["float"])
     kinc = box("+ 1", (740, 980, 30, 22), ins=2, outs=1, outlettype=["int"])
     kpre = box("prepend kick", (700, 1010, 90, 22))
     line(kbtn, 0, ksel, 0); line(ksel, 0, kcnt, 0); line(kcnt, 0, kinc, 0); line(kinc, 0, kcnt, 1)
     line(kcnt, 0, kpre, 0); line(kpre, 0, front, 0); line(kpre, 0, back, 0)
-    kd = dial("kick_strength", (kx + (KW - 44) // 2, SY + ROW[1], 44, 48))
+    kd = dial("kick_strength", (kx + (KW - 44) // 2, SY + ROW[1], 44, 48), acc="KICK")
     dial_ids["kick_strength"] = kd
     wire("kick_strength", kd)
 
     # footer: brand, IR status, presets
     FY = 151
-    comment("FISHER SPRING", (8, FY, 104, 16), size=11, bold=True, color="brass_hi")
+    comment("FISHER SPRING", (8, FY, 104, 16), size=11, bold=True, color="title")
     comment("ECHOLIVITY", (116, FY + 2, 66, 14), size=8, color="muted")
     status = box("no IR loaded", (600, 380, 300, 18), maxclass="comment", ins=1, outs=0, outlettype=[],
                  presentation=1, presentation_rect=[190, FY + 2, DW - 236 - 196, 14], fontsize=8.0, fontname="Arial",
@@ -369,7 +372,7 @@ def build():
                 items=umenu_items(["Load a preset..."] + [f"{p['number']:02d} {p['name']}" for p in presets]),
                 fontsize=9.0, arrow=1,
                 bgcolor=rgba(C["field"]), bgfillcolor_type="color", bgfillcolor_color=rgba(C["field"]),
-                textcolor=rgba(C["text"]), elementcolor=rgba(C["brass"]), color=rgba(C["brass"]))
+                textcolor=rgba(C["text"]), elementcolor=rgba(C["muted"]), color=rgba(C["muted"]))
     sel = box("sel " + " ".join(str(i + 1) for i in range(len(presets))), (40, 1130, 300, 22),
               ins=2, outs=len(presets) + 1)              # item 0 is the "Load a preset..." header
     line(pmenu, 0, sel, 0)

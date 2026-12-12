@@ -71,5 +71,21 @@ Notes:
 ### Step 12: port drift: PASS (8 Dec 2026)
 `python tests/port_check/check_gen_port.py` on `main` (with the spring-loop fix): all 5 cases at correlation 0.9999999…, maximum relative error 6.6e-7.
 
+## 12 Dec 2026: Fisher Spring v2 (graphite + KICK)
+
+Live 12.4.15, Windows, 44.1 kHz, 48-sample buffer. Device `v2/Fisher Spring v2.amxd` (main as of 10 Dec).
+
+### Step 1 again: load: PASS
+The graphite panel draws as designed and KICK is present. With the third-party IR missing, the status line reads "Fisher K-10 not installed: using Synthetic K-10 Spec". There were no Max errors in Live's log.
+
+### Step 5: CPU: FAIL against the target (measured)
+Live's CPU meter read 44 % with one Fisher Spring (Parallel, Synthetic K-10 Spec, 3.5 s IR) and one DubFilter running, and 13 % with Fisher Spring switched off. One instance therefore costs about **31 % of Live's audio budget** at a 48-sample buffer. The target is under 5 % per instance. For comparison, DubFilter costs about 1 % (44 % → 43 % with it off). The offline estimate for the spring model alone is about 3.7 % of a core, so most of this is very likely the IR convolution, which still needs measuring by engine mode. Engine-mode readings were not taken, because the Engine menu cannot be driven through remote control.
+
+### Step 6: multiple instances: not run
+Step 6 was not run because of step 5: eight instances at this cost would not fit at this buffer.
+
+### Step 8: preset recall: PASS for dials; User IR not yet tested
+Decay, Tension, Width and Kick Strength were changed, the Set was saved and reopened, and all four came back as set (6.36 s, 16.4 %, 43.3 %, 28.3 %). Live's Set was not dirty after reopening, so nothing moved during the load. All 21 parameters are stored by name in the `.als`. The User IR path (drag a WAV onto the drop zone) and `.adv` presets still need a check by hand.
+
 ### Still open
-Steps 5–11: CPU, multiple instances, automation, preset recall, zero latency, the 2-hour run, portability. `tools/qa_live.py` prepares the inputs for steps 7–8 and checks the bounces of steps 7 and 9.
+Steps 6, 7 (automation), 9 (zero latency: needs Engine = IR), 10, 11, plus the User IR part of step 8. Steps 7 and 9 need the Engine and IR menus, which only respond to a person at the computer. `tools/qa_live.py` prepares the inputs for steps 7–8 and checks the bounces of steps 7 and 9.

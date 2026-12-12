@@ -87,5 +87,28 @@ Step 6 was not run because of step 5: eight instances at this cost would not fit
 ### Step 8: preset recall: PASS for dials; User IR not yet tested
 Decay, Tension, Width and Kick Strength were changed, the Set was saved and reopened, and all four came back as set (6.36 s, 16.4 %, 43.3 %, 28.3 %). Live's Set was not dirty after reopening, so nothing moved during the load. All 21 parameters are stored by name in the `.als`. The User IR path (drag a WAV onto the drop zone) and `.adv` presets still need a check by hand.
 
+### Afternoon session (12 Dec): menus reachable, more results
+The menus had not responded because a Process Lasso window was covering the screen. With it out of the way, Live's menus and dialogs worked.
+
+**Step 5: CPU by engine mode and IR length.** Live's CPU meter (44.1 kHz, 64-sample buffer), Fisher Spring's share against the device switched off:
+
+| IR (length) | IR | Model | Parallel | IR>Model | Model>IR |
+|---|---|---|---|---|---|
+| Synthetic Short Tank (2.5 s) | ≈23 % | ≈22 % | ≈22 % | ≈23 % | ≈23 % |
+| Synthetic Splash (3.0 s) | ≈27 % (Model) | | | | |
+| Synthetic K-10 Spec (3.5 s) | ≈31 % (Parallel) | | | | |
+
+The cost is the same in every engine mode, Model included. It grows by about 8 % per second of IR. So the convolver runs at full cost even when the mode does not use it, and its cost is linear in IR length. These are the two things to fix: skip the convolver when it is not heard, and make the long tail cheaper.
+
+**Step 8: preset recall, menus: PASS.** Engine = IR and IR = Synthetic Splash were saved and reopened. Both came back, and the IR reloaded (status line shows its details). Mix 100 % and Kick Strength 28.3 % also came back. The User IR drop could not be done remotely, because a drag onto the drop zone highlights it but no drop event reaches the device. That part still needs a person.
+
+**Step 9: zero latency: PASS.** The 44.1 kHz bounce of an impulse (Engine IR, Mix 100 %, Pre-Dly 0, Synthetic Splash) puts the first arrival at 19.52 ms after the impulse, against the IR's own 19.54 ms (−0.02 ms). It also matches the reference engine exactly: correlation 1.0, lag 0, 0.0 dB. At 48 kHz the first arrival is also exact (+0.00 ms).
+
+**Finding: exporting at a rate other than the project's loses the reverb.** Exporting a 44.1 kHz project at 96 kHz ("Project will be rendered at 96000 Hz") gave a bounce with only about 50 ms of the wet signal. A 3 s tail was expected. The likely cause is that the device restarts at the export rate and the IR is not rebuilt before the render. A realtime rate change is fine (step 3–4 on 4 Dec, and 44.1 → 48 kHz here).
+
+**Finding: 48 kHz with Synthetic Splash (the one mono IR) differs from the reference.** With Live's own dry bounce as input, the 48 kHz IR-mode bounce matches the reference at only 0.90 correlation. Its first 0.2 s is about 3–4 dB louder, and the tail agrees within 1 dB. The IR recovered from the bounce is Splash (energy within 0.1 dB) with a 1-sample offset, at 0.91 correlation. A fresh load at 48 kHz gives a bit-identical bounce, so nothing stale is left by the rate change. At 44.1 kHz the same setup matches exactly. The offline port harness, which has never covered a mono IR, gives 0.97 at both rates for a truncated Splash. This needs investigating; it may be in the mono or native-rate path of the IR loader or convolver.
+
+**Sample-rate change with the device running: PASS.** 44.1 → 48 → 44.1 kHz with no Max errors, and the IR reloaded at 48 kHz.
+
 ### Still open
-Steps 6, 7 (automation), 9 (zero latency: needs Engine = IR), 10, 11, plus the User IR part of step 8. Steps 7 and 9 need the Engine and IR menus, which only respond to a person at the computer. `tools/qa_live.py` prepares the inputs for steps 7–8 and checks the bounces of steps 7 and 9.
+Steps 6 (multiple instances: blocked by the CPU cost), 7 (automation), 10, 11, the User IR part of step 8, the two findings above, and KICK by ear (MIDI-mapping KICK to a pad).

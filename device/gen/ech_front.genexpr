@@ -94,4 +94,5 @@ eng = eng + ke;
 
 out1 = eng;
 // Model>IR: the IR is excited by the spring output plus half the direct signal
-out2 = engine_mode > 3.5 ? (in3 + 0.5 * eng) : eng;
+// Model mode never hears the convolver: feed it silence so it goes idle (no CPU) once its tail has run out
+out2 = floor(engine_mode + 0.5) == 1 ? 0 : (engine_mode > 3.5 ? (in3 + 0.5 * eng) : eng);

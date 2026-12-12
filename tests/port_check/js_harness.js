@@ -17,8 +17,9 @@ class Buffer {
   send(msg, n) { if (msg === "sizeinsamps") this.b.data = this.b.data.map(() => new Array(n).fill(0)); }
 }
 const outs = [];
+const tasks = [];
 const ctx = { Buffer, Math, Array, console,
-  Task: class { constructor(f, t) { this.f = f; } schedule() {} cancel() {} },
+  Task: class { constructor(f, t) { this.f = f; this.on = false; tasks.push(this); } schedule() { this.on = true; } cancel() { this.on = false; } },
   outlet: (i, ...a) => outs.push([i, ...a]) };
 vm.createContext(ctx);
 // run the code exactly as embedded in the device (v8.codebox "ech_ir_loader")
@@ -28,4 +29,6 @@ vm.runInContext(code, ctx);
 ctx.names("IR", "H");
 ctx.sr(+hostsr); ctx.irsr(+irsr); ctx.decay(+decay); ctx.damping(+damping);
 const t0 = Date.now(); ctx.load(); const ms = Date.now() - t0;
-fs.writeFileSync(outPath, JSON.stringify({ outs, ms, H: store.H.data }));
+// then whatever the loader scheduled (the other sample rates), as Max's scheduler would
+const t1 = Date.now(); tasks.filter(t => t.on).forEach(t => { t.on = false; t.f(); }); const ms_rest = Date.now() - t1;
+fs.writeFileSync(outPath, JSON.stringify({ outs, ms, ms_rest, H: store.H.data }));

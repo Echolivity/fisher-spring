@@ -73,13 +73,13 @@ Notes:
 
 ## 12 Dec 2026: Fisher Spring v2 (graphite + KICK)
 
-Live 12.4.15, Windows, 44.1 kHz, 48-sample buffer. Device `v2/Fisher Spring v2.amxd` (main as of 10 Dec).
+Live 12.4.15, Windows, 44.1 kHz, 64-sample buffer. Device `v2/Fisher Spring v2.amxd` (main as of 10 Dec).
 
 ### Step 1 again: load: PASS
 The graphite panel draws as designed and KICK is present. With the third-party IR missing, the status line reads "Fisher K-10 not installed: using Synthetic K-10 Spec". There were no Max errors in Live's log.
 
 ### Step 5: CPU: FAIL against the target (measured)
-Live's CPU meter read 44 % with one Fisher Spring (Parallel, Synthetic K-10 Spec, 3.5 s IR) and one DubFilter running, and 13 % with Fisher Spring switched off. One instance therefore costs about **31 % of Live's audio budget** at a 48-sample buffer. The target is under 5 % per instance. For comparison, DubFilter costs about 1 % (44 % → 43 % with it off). The offline estimate for the spring model alone is about 3.7 % of a core, so most of this is very likely the IR convolution, which still needs measuring by engine mode. Engine-mode readings were not taken, because the Engine menu cannot be driven through remote control.
+Live's CPU meter read 44 % with one Fisher Spring (Parallel, Synthetic K-10 Spec, 3.5 s IR) and one DubFilter running, and 13 % with Fisher Spring switched off. One instance therefore costs about **31 % of Live's audio budget** at a 64-sample buffer. The target is under 5 % per instance. For comparison, DubFilter costs about 1 % (44 % → 43 % with it off). The offline estimate for the spring model alone is about 3.7 % of a core, so most of this is very likely the IR convolution, which still needs measuring by engine mode. Engine-mode readings were not taken, because the Engine menu cannot be driven through remote control.
 
 ### Step 6: multiple instances: not run
 Step 6 was not run because of step 5: eight instances at this cost would not fit at this buffer.

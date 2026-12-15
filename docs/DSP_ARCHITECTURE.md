@@ -35,11 +35,17 @@ The tanks are mono-in like real hardware: the stereo input is summed before the 
   |---|---|---|---|
   | Head | 0–127 samples | direct-form FIR | 0 |
   | Mid | 128 to 4B | overlap-save, 64-sample partitions, FFT 128 | 128 |
-  | Tail | 4B to end | overlap-save, B-sample partitions, FFT 2B | 4B |
+  | Tail | 4B to 32B | overlap-save, B-sample partitions (≤ 28), FFT 2B | 4B |
+  | Far | 32B to end | overlap-save, 8B-sample partitions, FFT 16B | 32B |
+
+  Since 12 Dec 2026 (v3):
+  - the far stage cuts a 3.5 s IR at 44.1 kHz from 298 partitions per sample to 62;
+  - the convolver goes idle once its input has been silent longer than the IR (Model mode feeds it silence);
+  - the H buffer holds one slot per sample rate, so an export at another rate needs no rebuild.
 
   B is 512 at 48 kHz and below, 1024 at 88.2/96 kHz.
 - **Real-time scheduling:** the tail is pipelined one stage per block (forward FFT → multiply-accumulate → inverse FFT → play), and each stage's work is spread evenly over the block's samples, so no sample carries a whole FFT. Both output channels share one inverse FFT (L + iR). The mid stage runs its two 128-point FFTs at its own 64-sample boundary. Counted work for a 4 s IR: the heaviest sample does about 1,900 operations against 16,000 (48 kHz) / 34,500 (96 kHz) before, for about 25–33% more average work.
-- **Verified outside Max:** `tests/port_check/check_conv_port.py` runs the actual `ech_conv.genexpr` (translated line by line) against direct convolution with no delay: error ~1e-15 at 44.1, 48 and 96 kHz, and with an IR shorter than the tail offset. **Max CPU has not been measured.**
+- **Verified outside Max:** `tests/port_check/check_conv_port.py` runs the actual `ech_conv.genexpr` (translated line by line) against direct convolution with no delay: error ~1e-15 at 44.1, 48 and 96 kHz, and with an IR shorter than the tail offset. **Max CPU (Live 12.4.15, 64-sample buffer, 3.5 s IR):** v2 31 %, v3 20 % in the IR modes, 1–2 % in Model mode.
 - **Before 27 Nov 2026:** uniform partitions from sample 0, three FFTs in one sample at every block boundary, and 2B samples (21.3–23.2 ms) of latency on the IR path.
 - **IR conditioning** (`prepare_ir`, `ech_ir_loader.js`):
   1. Resample. The reference uses polyphase; the js uses Lanczos-8, and the two differ by ≤0.3% in the port check.

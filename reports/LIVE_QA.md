@@ -106,9 +106,21 @@ The cost is the same in every engine mode, Model included. It grows by about 8 %
 
 **Finding: exporting at a rate other than the project's loses the reverb.** Exporting a 44.1 kHz project at 96 kHz ("Project will be rendered at 96000 Hz") gave a bounce with only about 50 ms of the wet signal. A 3 s tail was expected. The likely cause is that the device restarts at the export rate and the IR is not rebuilt before the render. A realtime rate change is fine (step 3–4 on 4 Dec, and 44.1 → 48 kHz here).
 
-**Finding: 48 kHz with Synthetic Splash (the one mono IR) differs from the reference.** With Live's own dry bounce as input, the 48 kHz IR-mode bounce matches the reference at only 0.90 correlation. Its first 0.2 s is about 3–4 dB louder, and the tail agrees within 1 dB. The IR recovered from the bounce is Splash (energy within 0.1 dB) with a 1-sample offset, at 0.91 correlation. A fresh load at 48 kHz gives a bit-identical bounce, so nothing stale is left by the rate change. At 44.1 kHz the same setup matches exactly. The offline port harness, which has never covered a mono IR, gives 0.97 at both rates for a truncated Splash. This needs investigating; it may be in the mono or native-rate path of the IR loader or convolver.
+**Finding: at 48 kHz the first ~0.3 s of the IR path is hot (corrected 12 Dec evening; it is not mono-specific).** The earlier mono/Splash explanation was wrong. With a native 48 kHz impulse (no resampling), Fisher Spring v3 differs from the reference for the mono Splash IR (correlation 0.90) and the stereo Long Tank IR (0.93) alike. From 0.4 s on, the bounce is identical to the reference (0.00 dB). In the first ~0.3 s it is 3–5 dB louder, with comb-like ripple across the spectrum, as if the early IR were summed twice with a 1–2 sample offset. The far stage is exact, so the early stages (head, mid, tail) are what differ. Run offline, the whole device (all three gen~ codeboxes plus the JS loader) matches the reference at 48 kHz (0.9998), and 44.1 kHz is exact in Live, so the fault is specific to Max at 48 kHz. It was there in v2 too. Next step: record the convolver's output on its own inside Max at 48 kHz.
 
 **Sample-rate change with the device running: PASS.** 44.1 → 48 → 44.1 kHz with no Max errors, and the IR reloaded at 48 kHz.
 
+## 12 Dec evening: v3 convolver (far-tail stage, idle, one IR slot per rate)
+
+Same Live and buffer. One instance playing pink noise, Synthetic K-10 Spec (3.5 s), Fisher Spring's share against the device switched off:
+
+| Engine | v2 | v3 |
+|---|---|---|
+| Parallel / IR | 31 % | **20 %** |
+| Model | 31 % | **1–2 %** (the convolver goes idle) |
+| Silent input | 31 % | ~0 % convolver (idle) |
+
+**Export at 96 kHz from a 44.1 kHz project: fixed.** The bounce now carries the full tail (−46 dB at 0.2 s, −115 dB at 2 s). v2 had only ~50 ms of it.
+
 ### Still open
-Steps 6 (multiple instances: blocked by the CPU cost), 7 (automation), 10, 11, the User IR part of step 8, the two findings above, and KICK by ear (MIDI-mapping KICK to a pad).
+Steps 6 (multiple instances: 20 % per instance in the IR modes is still above the 5 % target), 7 (automation), 10, 11, the User IR part of step 8, the two findings above, and KICK by ear (MIDI-mapping KICK to a pad).

@@ -60,6 +60,20 @@ A spring reverb is not just a room with a long tail. It bends transients into me
 | IR → Model | IR feeds Model | Add sway and instability to a real tank response |
 | Model → IR | Model feeds IR | Excite a captured tank with the model |
 
+### Built for live use: zero latency
+
+Fisher Spring adds **no latency** in IR, Model and Parallel modes, so it is safe on a live vocal, a guitar or a drum bus, and it never makes Live delay other tracks to stay in sync. The device reports 0 samples of latency to Live.
+
+Zero latency has a cost. A low-CPU convolution reverb hides its work behind a delay of 10–40 ms. Fisher Spring does every part of the convolution in the same sample, so the IR modes use more CPU than a delayed reverb would:
+
+| Mode | CPU per instance (Live 12, 44.1 kHz, 64-sample buffer, 3.5 s IR) |
+|---|---|
+| IR / Parallel / IR → Model, while audio is playing | about 16 % |
+| Model only | about 1–2 % |
+| Any mode, input silent for a few seconds | about 0 % (the convolver switches itself off) |
+
+Tips for live sets: use one Fisher Spring on a return track rather than one per channel; use **Model** mode when CPU is tight; shorter IRs cost less.
+
 At the default **Tension = 0.44**, the model's spring arrivals match the K-10 documentation's 29 / 37 / 87 / 111 ms timings within 2 ms.
 
 ### Under the hood
@@ -140,6 +154,7 @@ User IRs are resampled by the device and capped at 4 seconds. The preset menu lo
 ### Known limitations
 
 - IR playback is capped at 4 seconds.
+- Zero latency costs CPU: about 16 % per instance in the IR modes (see *Built for live use* above).
 - Decay can shorten an IR but cannot extend its natural response.
 - **Model → IR** introduces a one-Live-audio-buffer delay in the spring-to-convolver send. The standalone IR, Model and Parallel paths do not have this added path latency.
 - Third-party IR licences are unconfirmed; those files are not included.

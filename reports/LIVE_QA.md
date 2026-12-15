@@ -124,3 +124,18 @@ Same Live and buffer. One instance playing pink noise, Synthetic K-10 Spec (3.5 
 
 ### Still open
 Steps 6 (multiple instances: 20 % per instance in the IR modes is still above the 5 % target), 7 (automation), 10, 11, the User IR part of step 8, the two findings above, and KICK by ear (MIDI-mapping KICK to a pad).
+
+## IR-mode CPU, convolver v4 (15 Dec 2026)
+
+Live 12.4.15, 44.1 kHz, 64-sample buffer, pink noise looped, Parallel mode, Synthetic K-10 Spec (3.5 s). The set with no device read 8 %.
+
+| Build | Live CPU | Device share |
+|---|---|---|
+| v3 (main before this change) | 30–31 % | 22.5 % |
+| v3, one stage disabled per build: far / tail / mid / head | 22.5 / 24 / 26 / 26.5 % | stage cost 8 / 6.5 / 4.5 / 4 % |
+| + bin-major MAC, wrap-free head | 28 % | 20 % |
+| + butterfly index tables | 26 % | 18 % |
+| + half-size real-input forward FFT | 26 % | 18 % (no measurable gain, kept: it is exact) |
+| + head taps in Data | 24–25 % | about 16 % |
+
+An extra variant that read every partition spectrum from a Data copy (not Buffer) gave no further gain and was dropped. The rest is the cost of per-sample gen~ code; the user chose to stay in gen~ rather than move the convolver to a native external. Port check: PASS, errors ≤ 1e-15, still zero latency.

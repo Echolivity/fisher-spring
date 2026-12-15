@@ -399,7 +399,7 @@ def build():
         "fileversion": 1, "appversion": APPV, "classnamespace": "box", "rect": [40, 80, 1300, 900],
         "openrect": [0, 0, DW, 169], "openinpresentation": 1, "devicewidth": float(DW), "default_fontsize": 10.0,
         "default_fontname": "Arial", "gridsize": [8, 8], "boxes": boxes, "lines": lines,
-        "description": "Echolivity - Fisher Spring Hybrid. Convolution + physical spring model.",
+        "description": "Echolivity - Fisher Spring Hybrid. Convolution + physical spring model. Zero latency for live use: IR, Model and Parallel add no delay. The IR modes cost more CPU in return (about 16% per instance at 44.1 kHz / 64 samples); Model mode is about 1-2%, and the convolver switches off when the input is silent.",
         "digest": "Hybrid spring reverb", "tags": "reverb spring dub",
         "dependency_cache": [],
         "latency": 0, "is_mpe": 0, "minimum_live_version": "12.0", "minimum_max_version": "8.6"}}

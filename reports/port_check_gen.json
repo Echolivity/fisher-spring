@@ -14,15 +14,15 @@
     },
     "parallel_ir": {
       "max_rel_error": 3.354320662652382e-07,
-      "correlation": 0.9999999999999989
+      "correlation": 0.9999999999999988
     },
     "ir_only": {
       "max_rel_error": 3.347195926567196e-07,
-      "correlation": 0.9999999999999979
+      "correlation": 0.9999999999999976
     },
     "ir_to_model": {
       "max_rel_error": 2.972510457396715e-07,
-      "correlation": 0.999999999999999
+      "correlation": 0.9999999999999988
     },
     "kick_model": {
       "max_rel_error": 3.0571596762662703e-07,

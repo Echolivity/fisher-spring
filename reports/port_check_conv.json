@@ -1,44 +1,102 @@
 {
   "passed": true,
   "results": {
-    "48000Hz_0.5s_decay8.0_damp0.0": {
+    "short_48000to48000Hz_0.5s_decay8.0_damp0.0": {
+      "ir": "short",
+      "run_sr": 48000,
       "B": 512,
-      "K_tail": 43,
+      "K_tail": 28,
+      "K_far": 2,
       "js_ms": 55,
       "ir_vs_reference_max_rel_err": 8.39696735699963e-15,
       "ir_fully_covered": true,
-      "gen_conv_vs_direct_max_rel_err": 8.568764055152972e-16,
+      "gen_conv_vs_direct_max_rel_err": 8.012810802483317e-16,
+      "went_idle_and_resumed_exactly": true,
       "impulse_peak_lag_samples": null,
       "note": "error is against convolution with NO delay, so it also proves zero latency"
     },
-    "44100Hz_0.5s_decay1.0_damp0.6": {
+    "short_44100to44100Hz_0.5s_decay1.0_damp0.6": {
+      "ir": "short",
+      "run_sr": 44100,
       "B": 512,
-      "K_tail": 40,
-      "js_ms": 331,
-      "ir_vs_reference_max_rel_err": 0.0030081526447399104,
+      "K_tail": 28,
+      "K_far": 2,
+      "js_ms": 73,
+      "ir_vs_reference_max_rel_err": 0.0030081526447393024,
       "ir_fully_covered": true,
-      "gen_conv_vs_direct_max_rel_err": 8.553825014530065e-16,
+      "gen_conv_vs_direct_max_rel_err": 6.560262056455205e-16,
+      "went_idle_and_resumed_exactly": true,
       "impulse_peak_lag_samples": null,
       "note": "error is against convolution with NO delay, so it also proves zero latency"
     },
-    "96000Hz_0.5s_decay2.0_damp0.3": {
+    "short_96000to96000Hz_0.5s_decay2.0_damp0.3": {
+      "ir": "short",
+      "run_sr": 96000,
       "B": 1024,
-      "K_tail": 43,
-      "js_ms": 674,
+      "K_tail": 28,
+      "K_far": 2,
+      "js_ms": 149,
       "ir_vs_reference_max_rel_err": 0.001036089913751168,
       "ir_fully_covered": true,
-      "gen_conv_vs_direct_max_rel_err": 9.121656075648659e-16,
+      "gen_conv_vs_direct_max_rel_err": 1.1750348887499323e-15,
+      "went_idle_and_resumed_exactly": true,
       "impulse_peak_lag_samples": null,
       "note": "error is against convolution with NO delay, so it also proves zero latency"
     },
-    "48000Hz_0.02s_decay2.0_damp0.3": {
+    "short_48000to48000Hz_0.02s_decay2.0_damp0.3": {
+      "ir": "short",
+      "run_sr": 48000,
       "B": 512,
       "K_tail": 0,
+      "K_far": 0,
       "js_ms": 11,
       "ir_vs_reference_max_rel_err": 5.103133957123147e-16,
       "ir_fully_covered": true,
-      "gen_conv_vs_direct_max_rel_err": 7.991906432852652e-16,
+      "gen_conv_vs_direct_max_rel_err": 6.893019298335415e-16,
+      "went_idle_and_resumed_exactly": true,
       "impulse_peak_lag_samples": 0,
+      "note": "error is against convolution with NO delay, so it also proves zero latency"
+    },
+    "short_48000to48000Hz_0.6s_decay8.0_damp0.0": {
+      "ir": "short",
+      "run_sr": 48000,
+      "B": 512,
+      "K_tail": 28,
+      "K_far": 4,
+      "js_ms": 68,
+      "ir_vs_reference_max_rel_err": 9.683751710779684e-15,
+      "ir_fully_covered": true,
+      "gen_conv_vs_direct_max_rel_err": 9.016084103165365e-16,
+      "went_idle_and_resumed_exactly": true,
+      "impulse_peak_lag_samples": null,
+      "note": "error is against convolution with NO delay, so it also proves zero latency"
+    },
+    "mono_48000to48000Hz_0.6s_decay2.0_damp0.8": {
+      "ir": "mono",
+      "run_sr": 48000,
+      "B": 512,
+      "K_tail": 28,
+      "K_far": 4,
+      "js_ms": 92,
+      "ir_vs_reference_max_rel_err": 3.2135978761994926e-15,
+      "ir_fully_covered": true,
+      "gen_conv_vs_direct_max_rel_err": 7.202416880869792e-16,
+      "went_idle_and_resumed_exactly": true,
+      "impulse_peak_lag_samples": null,
+      "note": "error is against convolution with NO delay, so it also proves zero latency"
+    },
+    "short_44100to96000Hz_0.6s_decay8.0_damp0.0": {
+      "ir": "short",
+      "run_sr": 96000,
+      "B": 1024,
+      "K_tail": 28,
+      "K_far": 4,
+      "js_ms": 79,
+      "ir_vs_reference_max_rel_err": 0.003820858425144415,
+      "ir_fully_covered": true,
+      "gen_conv_vs_direct_max_rel_err": 9.83036895353903e-16,
+      "went_idle_and_resumed_exactly": true,
+      "impulse_peak_lag_samples": null,
       "note": "error is against convolution with NO delay, so it also proves zero latency"
     }
   }

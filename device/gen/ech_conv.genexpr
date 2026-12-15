@@ -33,6 +33,7 @@ Buffer H("echH_unbound");
 
 // head
 Data xh(256);
+Data ht(128, 2);
 History xw(0);
 // mid
 Data minb(128);
@@ -57,6 +58,12 @@ Data iim(2048);
 Data tw(1024, 2);
 Data rev(2048);
 Data p2(16);
+Data revh(1024);
+Data revh2(8192);
+Data btabh(5120, 3);
+Data btabh2(53248, 3);
+Data btab(11264, 3);
+Data btab2(114688, 3);
 History tcnt(0);
 History tblk(0);
 History tpos(0);
@@ -97,6 +104,7 @@ wr = 0; wi = 0; pr = 0; pi2 = 0; vr = 0; vi = 0; ur = 0; ui = 0; base = 0;
 alr = 0; ali = 0; arr = 0; ari = 0; q = 0; nb = 0; ab = 0; wb = 0; yl = 0; yr = 0;
 hl = 0; hr = 0; ml = 0; mr = 0; tl = 0; trr = 0; lg = 0; KS = 0;
 fl = 0; frr = 0; sl = 0; found = 0; KS2 = 0; c2 = 0; ab2 = 0; wb2 = 0; c = 0; busy = 0;
+ar = 0; ai = 0; br = 0; bi = 0; er = 0; ei = 0; orr = 0; oi = 0;
 b0 = 0; b1 = 0; sl0 = 0; sl1 = 0; sr0 = 0; sr1 = 0;
 
 // ---------------- slot for this sample rate ----------------
@@ -139,9 +147,9 @@ offT = 128 + KM * (BM + 1) * 2;
 offF = offT + KT * (B + 1) * 2;
 lg = floor(log(N) / log(2) + 0.5);
 lg2 = lg + 3;
-UF = N + (N / 2) * lg + (B + 1);           // forward job: load, butterflies, store
+UF = B + (B / 2) * (lg - 1) + (B + 1);           // forward job: load, butterflies, store
 UI = N + (B + 1) + (N / 2) * lg + B;       // inverse job: load, clear, butterflies, output
-UF2 = N2 + (N2 / 2) * lg2 + (B2 + 1);
+UF2 = B2 + (B2 / 2) * (lg2 - 1) + (B2 + 1);
 UI2 = N2 + (B2 + 1) + (N2 / 2) * lg2 + B2;
 
 // ---------------- (re)initialise on block size / partition count change ----------------
@@ -170,6 +178,10 @@ if (initB != B || initK != K || initK2 != K2) {
 			m = floor(m / 2);
 		}
 		poke(rev, j, i);
+	}
+	for (i = 0; i < 128; i += 1) {
+		poke(ht, peek(H, HB + i, 0), i, 0);
+		poke(ht, peek(H, HB + i, 1), i, 1);
 	}
 	for (i = 0; i < 256; i += 1) {
 		poke(xh, 0, i);
@@ -221,6 +233,66 @@ if (initB != B || initK != K || initK2 != K2) {
 	for (i = 0; i < B2; i += 1) {
 		poke(foutb, 0, i, 0); poke(foutb, 0, i, 1); poke(foutb, 0, i, 2); poke(foutb, 0, i, 3);
 	}
+	for (q = 0; q < (N / 2) * lg; q += 1) {
+		s = floor(q / (N / 2));
+		r = q - s * (N / 2);
+		half = pow(2, s);
+		grp = floor(r / half);
+		kk = r - grp * half;
+		ia = grp * 2 * half + kk;
+		poke(btab, ia, q, 0);
+		poke(btab, ia + half, q, 1);
+		poke(btab, kk * (N / (2 * half)), q, 2);
+	}
+	for (q = 0; q < (N2 / 2) * lg2; q += 1) {
+		s = floor(q / (N2 / 2));
+		r = q - s * (N2 / 2);
+		half = pow(2, s);
+		grp = floor(r / half);
+		kk = r - grp * half;
+		ia = grp * 2 * half + kk;
+		poke(btab2, ia, q, 0);
+		poke(btab2, ia + half, q, 1);
+		poke(btab2, kk * (N2 / (2 * half)), q, 2);
+	}
+	for (q = 0; q < (B / 2) * (lg - 1); q += 1) {
+		s = floor(q / (B / 2));
+		r = q - s * (B / 2);
+		half = pow(2, s);
+		grp = floor(r / half);
+		kk = r - grp * half;
+		ia = grp * 2 * half + kk;
+		poke(btabh, ia, q, 0);
+		poke(btabh, ia + half, q, 1);
+		poke(btabh, kk * (N / (2 * half)), q, 2);
+	}
+	for (i = 0; i < B; i += 1) {
+		j = 0; m = i;
+		for (k = 0; k < lg - 1; k += 1) {
+			j = j * 2 + (m % 2);
+			m = floor(m / 2);
+		}
+		poke(revh, j, i);
+	}
+	for (q = 0; q < (B2 / 2) * (lg2 - 1); q += 1) {
+		s = floor(q / (B2 / 2));
+		r = q - s * (B2 / 2);
+		half = pow(2, s);
+		grp = floor(r / half);
+		kk = r - grp * half;
+		ia = grp * 2 * half + kk;
+		poke(btabh2, ia, q, 0);
+		poke(btabh2, ia + half, q, 1);
+		poke(btabh2, kk * (N2 / (2 * half)), q, 2);
+	}
+	for (i = 0; i < B2; i += 1) {
+		j = 0; m = i;
+		for (k = 0; k < lg2 - 1; k += 1) {
+			j = j * 2 + (m % 2);
+			m = floor(m / 2);
+		}
+		poke(revh2, j, i);
+	}
 	for (i = 0; i < 16; i += 1) {
 		poke(p2, pow(2, i), i);
 	}
@@ -241,10 +313,12 @@ if (busy > 0) {
 // ---------------- HEAD: direct FIR, taps 0..127 ----------------
 poke(xh, x, xw);
 poke(xh, x, xw + 128);
+poke(ht, peek(H, HB + xw, 0), xw, 0);       // head taps live in Data (cheaper reads); one is refreshed from H per sample
+poke(ht, peek(H, HB + xw, 1), xw, 1);
 for (i = 0; i < 128; i += 1) {
 	v = peek(xh, xw + 128 - i);
-	hl += v * peek(H, HB + i, 0);
-	hr += v * peek(H, HB + i, 1);
+	hl += v * peek(ht, i, 0);
+	hr += v * peek(ht, i, 1);
 }
 xw = (xw + 1) % 128;
 
@@ -366,18 +440,13 @@ if (KT > 0) {
 	u0 = floor(c * UF / B);
 	u1 = floor((c + 1) * UF / B);
 	for (u = u0; u < u1; u += 1) {
-		if (u < N) {
-			poke(fre, peek(tring, (fstart + u) % (3 * B)), peek(rev, u));
-			poke(fim, 0, peek(rev, u));
-		} else if (u < N + (N / 2) * lg) {
-			q = u - N;
-			s = floor(q / (N / 2));
-			r = q - s * (N / 2);
-			half = peek(p2, s);
-			grp = floor(r / half);
-			kk = r - grp * half;
-			ia = grp * 2 * half + kk; ib = ia + half;
-			tix = kk * (N / (2 * half));
+		if (u < B) {
+			j = peek(revh, u);
+			poke(fre, peek(tring, (fstart + 2 * u) % (3 * B)), j);
+			poke(fim, peek(tring, (fstart + 2 * u + 1) % (3 * B)), j);
+		} else if (u < B + (B / 2) * (lg - 1)) {
+			q = u - B;
+			ia = peek(btabh, q, 0); ib = peek(btabh, q, 1); tix = peek(btabh, q, 2);
 			wr = peek(tw, tix, 0);
 			wi = -peek(tw, tix, 1);
 			pr = peek(fre, ib); pi2 = peek(fim, ib);
@@ -387,10 +456,24 @@ if (KT > 0) {
 			poke(fre, ur + vr, ia); poke(fim, ui + vi, ia);
 			poke(fre, ur - vr, ib); poke(fim, ui - vi, ib);
 		} else {
-			b = u - N - (N / 2) * lg;
+			// real-input unpack: X[k] = E[k] + W^k O[k] from the half-size complex transform Z
+			b = u - B - (B / 2) * (lg - 1);
 			base = ((tpos - 1 + KS) % KS) * (B + 1) * 2;      // the spare slot
-			poke(tfdl, peek(fre, b), base + 2 * b);
-			poke(tfdl, peek(fim, b), base + 2 * b + 1);
+			if (b == 0 || b == B) {
+				ur = peek(fre, 0); ui = peek(fim, 0);
+				tr = b == 0 ? ur + ui : ur - ui;
+				ti = 0;
+			} else {
+				ar = peek(fre, b); ai = peek(fim, b);
+				br = peek(fre, B - b); bi = -peek(fim, B - b);
+				er = 0.5 * (ar + br); ei = 0.5 * (ai + bi);
+				orr = 0.5 * (ai - bi); oi = -0.5 * (ar - br);
+				wr = peek(tw, b, 0); wi = -peek(tw, b, 1);
+				tr = er + orr * wr - oi * wi;
+				ti = ei + orr * wi + oi * wr;
+			}
+			poke(tfdl, tr, base + 2 * b);
+			poke(tfdl, ti, base + 2 * b + 1);
 		}
 	}
 	// (b) multiply-accumulate partitions k0..k1-1 into accumulator ab
@@ -437,13 +520,7 @@ if (KT > 0) {
 			poke(tacc, 0, 2 * b, 2 * wb + 1); poke(tacc, 0, 2 * b + 1, 2 * wb + 1);
 		} else if (u < N + B + 1 + (N / 2) * lg) {
 			q = u - N - B - 1;
-			s = floor(q / (N / 2));
-			r = q - s * (N / 2);
-			half = peek(p2, s);
-			grp = floor(r / half);
-			kk = r - grp * half;
-			ia = grp * 2 * half + kk; ib = ia + half;
-			tix = kk * (N / (2 * half));
+			ia = peek(btab, q, 0); ib = peek(btab, q, 1); tix = peek(btab, q, 2);
 			wr = peek(tw, tix, 0);
 			wi = peek(tw, tix, 1);
 			pr = peek(ire, ib); pi2 = peek(iim, ib);
@@ -485,18 +562,13 @@ if (KF > 0) {
 	u0 = floor(c2 * UF2 / B2);
 	u1 = floor((c2 + 1) * UF2 / B2);
 	for (u = u0; u < u1; u += 1) {
-		if (u < N2) {
-			poke(gre, peek(fring, (ffst + u) % (3 * B2)), peek(rev2, u));
-			poke(gim, 0, peek(rev2, u));
-		} else if (u < N2 + (N2 / 2) * lg2) {
-			q = u - N2;
-			s = floor(q / (N2 / 2));
-			r = q - s * (N2 / 2);
-			half = peek(p2, s);
-			grp = floor(r / half);
-			kk = r - grp * half;
-			ia = grp * 2 * half + kk; ib = ia + half;
-			tix = kk * (N2 / (2 * half));
+		if (u < B2) {
+			j = peek(revh2, u);
+			poke(gre, peek(fring, (ffst + 2 * u) % (3 * B2)), j);
+			poke(gim, peek(fring, (ffst + 2 * u + 1) % (3 * B2)), j);
+		} else if (u < B2 + (B2 / 2) * (lg2 - 1)) {
+			q = u - B2;
+			ia = peek(btabh2, q, 0); ib = peek(btabh2, q, 1); tix = peek(btabh2, q, 2);
 			wr = peek(tw2, tix, 0);
 			wi = -peek(tw2, tix, 1);
 			pr = peek(gre, ib); pi2 = peek(gim, ib);
@@ -506,10 +578,24 @@ if (KF > 0) {
 			poke(gre, ur + vr, ia); poke(gim, ui + vi, ia);
 			poke(gre, ur - vr, ib); poke(gim, ui - vi, ib);
 		} else {
-			b = u - N2 - (N2 / 2) * lg2;
+			// real-input unpack: X[k] = E[k] + W^k O[k] from the half-size complex transform Z
+			b = u - B2 - (B2 / 2) * (lg2 - 1);
 			base = ((fpos - 1 + KS2) % KS2) * (B2 + 1) * 2;      // the spare slot
-			poke(ffdl, peek(gre, b), base + 2 * b);
-			poke(ffdl, peek(gim, b), base + 2 * b + 1);
+			if (b == 0 || b == B2) {
+				ur = peek(gre, 0); ui = peek(gim, 0);
+				tr = b == 0 ? ur + ui : ur - ui;
+				ti = 0;
+			} else {
+				ar = peek(gre, b); ai = peek(gim, b);
+				br = peek(gre, B2 - b); bi = -peek(gim, B2 - b);
+				er = 0.5 * (ar + br); ei = 0.5 * (ai + bi);
+				orr = 0.5 * (ai - bi); oi = -0.5 * (ar - br);
+				wr = peek(tw2, b, 0); wi = -peek(tw2, b, 1);
+				tr = er + orr * wr - oi * wi;
+				ti = ei + orr * wi + oi * wr;
+			}
+			poke(ffdl, tr, base + 2 * b);
+			poke(ffdl, ti, base + 2 * b + 1);
 		}
 	}
 	// (b) multiply-accumulate partitions k0..k1-1 into accumulator ab2
@@ -556,13 +642,7 @@ if (KF > 0) {
 			poke(facc, 0, 2 * b, 2 * wb2 + 1); poke(facc, 0, 2 * b + 1, 2 * wb2 + 1);
 		} else if (u < N2 + B2 + 1 + (N2 / 2) * lg2) {
 			q = u - N2 - B2 - 1;
-			s = floor(q / (N2 / 2));
-			r = q - s * (N2 / 2);
-			half = peek(p2, s);
-			grp = floor(r / half);
-			kk = r - grp * half;
-			ia = grp * 2 * half + kk; ib = ia + half;
-			tix = kk * (N2 / (2 * half));
+			ia = peek(btab2, q, 0); ib = peek(btab2, q, 1); tix = peek(btab2, q, 2);
 			wr = peek(tw2, tix, 0);
 			wi = peek(tw2, tix, 1);
 			pr = peek(hre, ib); pi2 = peek(him, ib);
